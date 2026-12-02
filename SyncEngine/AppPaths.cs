@@ -11,6 +11,9 @@ public static class AppPaths
 
     public static string PairsFilePath => Path.Combine(ConfigDirectory, "pairs.json");
 
+    /// <summary>GUI-only preferences (currently just the colour theme). The CLI never reads this.</summary>
+    public static string SettingsFilePath => Path.Combine(ConfigDirectory, "settings.json");
+
     static AppPaths()
     {
         Directory.CreateDirectory(ConfigDirectory);

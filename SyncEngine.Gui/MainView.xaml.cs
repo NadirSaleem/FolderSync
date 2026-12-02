@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
 using FolderSync.Engine;
@@ -9,6 +10,7 @@ namespace FolderSync.Gui;
 public sealed partial class MainView : UserControl
 {
     private readonly Window _owner;
+    private readonly ThemeController _theme;
 
     public MainViewModel ViewModel { get; } = new();
 
@@ -23,6 +25,48 @@ public sealed partial class MainView : UserControl
     {
         _owner = owner;
         InitializeComponent();
+
+        _theme = new ThemeController(Resources);
+        _theme.ApplySaved();
+        BuildAppearanceOptions();
+    }
+
+    /// <summary>
+    /// Fills Settings &gt; Appearance from <see cref="AppTheme.All"/>, so adding a theme there is
+    /// all it takes to get an option for it.
+    /// </summary>
+    private void BuildAppearanceOptions()
+    {
+        foreach (var theme in AppTheme.All)
+            ThemeChoice.Items.Add(theme.Name);
+
+        ThemeChoice.SelectedIndex = AppTheme.All.ToList().IndexOf(_theme.Current);
+        ThemeChoice.SelectionChanged += Theme_SelectionChanged;
+    }
+
+    /// <summary>
+    /// Applies the theme as soon as it's picked, so the window behind the dialog shows the
+    /// choice while it's still open and Close has nothing to commit.
+    /// </summary>
+    private void Theme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ThemeChoice.SelectedItem is not string name)
+            return;
+
+        // RadioButtons raises this once its options are realised, which is after the initial
+        // selection above was set — so ignore a "change" to the theme already in use rather
+        // than re-saving on every launch.
+        var theme = AppTheme.ByName(name);
+        if (!ReferenceEquals(theme, _theme.Current))
+            _theme.Apply(theme);
+    }
+
+    private async void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        // A dialog needs to be told which window's content to appear over; a UserControl's
+        // XamlRoot is the one it's hosted in.
+        SettingsDialog.XamlRoot = XamlRoot;
+        await SettingsDialog.ShowAsync();
     }
 
     private async void BrowseLeft_Click(object sender, RoutedEventArgs e)

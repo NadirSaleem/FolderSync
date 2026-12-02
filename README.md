@@ -176,6 +176,12 @@ planned changes (with conflicts visually flagged), and a status line. Preview
 and Run both use the hash-backed conflict check described above, run off the
 UI thread so the window doesn't freeze during a scan.
 
+The gear button beside the pairs list opens **Settings → Appearance**, which
+switches the window between four colour themes — Blue (the default), Purple,
+Green and Grey. The choice takes effect immediately, no restart, and is kept in
+`settings.json` next to `pairs.json`. Adding a fifth theme is one entry in
+`AppTheme.All`; the dialog and the brushes follow from there.
+
 ## Known gaps / next steps
 
 - **Conflict resolution** — Sync-mode conflicts are confirmed by hash but still

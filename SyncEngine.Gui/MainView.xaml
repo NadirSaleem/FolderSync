@@ -11,10 +11,62 @@
         <local:NullToCollapsedConverter x:Key="NullToCollapsedConverter" />
         <local:SyncModeDescriptionConverter x:Key="SyncModeDescriptionConverter" />
 
-        <!-- The detail pane's blue. The selected pair in the list on the left uses the
-             same colour, so a selected pair reads as the same surface as the pane it opens. -->
-        <Color x:Key="DetailPaneColor">#FF14284C</Color>
-        <SolidColorBrush x:Key="DetailPaneBrush" Color="{StaticResource DetailPaneColor}" />
+        <!-- Every themed colour in the window comes from one of these brushes. ThemeController
+             re-colours the instances in place when the theme changes, so the values below are
+             only what the designer shows — the real ones are applied on construction. -->
+
+        <!-- The detail pane. The selected pair in the list on the left uses the same colour,
+             so a selected pair reads as the same surface as the pane it opens. -->
+        <SolidColorBrush x:Key="DetailPaneBrush" Color="#FF14284C" />
+        <!-- The pair list's panel, a shade darker than the pane. -->
+        <SolidColorBrush x:Key="SidebarBrush" Color="#FF0A1930" />
+
+        <!-- The theme's accent, in WinUI's three states (rest, hover, press). The Blue theme
+             puts the Windows accent back here. -->
+        <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FF4CC2FF" />
+        <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E64CC2FF" />
+        <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CC4CC2FF" />
+
+        <!-- Overriding the three brushes above isn't enough on its own: WinUI's own controls
+             reach the accent through named aliases that were bound to the app-level accent when
+             XamlControlsResources loaded. Re-pointing them here, where a ThemeResource lookup
+             from any control inside this view finds them first, is what actually re-colours the
+             Run button, the pair checkboxes, the selected pair's indicator bar and the mode
+             dropdown. Only the keys the controls in this view use are listed. -->
+        <StaticResource x:Key="AccentButtonBackground" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="AccentFillColorSecondaryBrush" />
+        <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="AccentFillColorTertiaryBrush" />
+
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="AccentFillColorSecondaryBrush" />
+        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="AccentFillColorTertiaryBrush" />
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="AccentFillColorSecondaryBrush" />
+        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="AccentFillColorTertiaryBrush" />
+
+        <StaticResource x:Key="RadioButtonOuterEllipseCheckedFill" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="RadioButtonOuterEllipseCheckedFillPointerOver" ResourceKey="AccentFillColorSecondaryBrush" />
+        <StaticResource x:Key="RadioButtonOuterEllipseCheckedFillPressed" ResourceKey="AccentFillColorTertiaryBrush" />
+        <StaticResource x:Key="RadioButtonOuterEllipseCheckedStroke" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" ResourceKey="AccentFillColorSecondaryBrush" />
+        <StaticResource x:Key="RadioButtonOuterEllipseCheckedStrokePressed" ResourceKey="AccentFillColorTertiaryBrush" />
+
+        <StaticResource x:Key="ListViewItemSelectionIndicatorBrush" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush" ResourceKey="AccentFillColorDefaultBrush" />
+        <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentFillColorDefaultBrush" />
+
+        <!-- The underline under a focused text box. Copied from WinUI's own definition so the
+             geometry matches exactly; ThemeController re-colours the accent stop. -->
+        <LinearGradientBrush x:Key="TextControlElevationBorderFocusedBrush" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,2">
+            <LinearGradientBrush.RelativeTransform>
+                <ScaleTransform ScaleY="-1" CenterY="0.5" />
+            </LinearGradientBrush.RelativeTransform>
+            <LinearGradientBrush.GradientStops>
+                <GradientStop Offset="1.0" Color="#FF4CC2FF" />
+                <GradientStop Offset="1.0" Color="{ThemeResource ControlStrokeColorDefault}" />
+            </LinearGradientBrush.GradientStops>
+        </LinearGradientBrush>
     </UserControl.Resources>
 
     <Grid Padding="0" ColumnSpacing="16" Background="{StaticResource DetailPaneBrush}">
@@ -23,15 +75,35 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
+        <!-- Not rendered until ShowAsync. It lives inside this view rather than being built in
+             code so that the controls in it pick up the themed brushes above. -->
+        <ContentDialog x:Name="SettingsDialog" Title="Settings" CloseButtonText="Close" DefaultButton="Close">
+            <StackPanel Spacing="12">
+                <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <!-- One option per theme, filled in code-behind from AppTheme.All -->
+                <RadioButtons x:Name="ThemeChoice" MaxColumns="2" />
+            </StackPanel>
+        </ContentDialog>
+
         <!-- Left: pair list -->
-        <Grid Grid.Column="0" RowSpacing="8" Padding="16,16,0,16" Background="#0A1930">
+        <Grid Grid.Column="0" RowSpacing="8" Padding="16,16,0,16" Background="{StaticResource SidebarBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Text="Folder pairs" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <!-- Right margin only on the header: the list below it runs to the pane's edge. -->
+            <Grid Grid.Row="0" Margin="0,0,16,0">
+                <TextBlock Text="Folder pairs" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+                <Button Click="Settings_Click"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Background="Transparent" BorderThickness="0" Padding="8,4"
+                        AutomationProperties.Name="Settings"
+                        ToolTipService.ToolTip="Settings">
+                    <FontIcon Glyph="&#xE713;" FontSize="16" />
+                </Button>
+            </Grid>
 
             <ListView
                 Grid.Row="1"
@@ -40,11 +112,13 @@
                 SelectedItem="{x:Bind ViewModel.SelectedPair, Mode=TwoWay}"
                 SelectionMode="Single">
                 <ListView.Resources>
-                    <!-- Override the default (lighter, grey-blue) selection fill -->
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource DetailPaneColor}" />
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{StaticResource DetailPaneColor}" />
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{StaticResource DetailPaneColor}" />
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedDisabled" Color="{StaticResource DetailPaneColor}" />
+                    <!-- Replace the default (lighter, grey-blue) selection fill with the
+                         pane's own brush, so a selected pair reads as the same surface as
+                         the pane it opens — and follows a theme change with it. -->
+                    <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="DetailPaneBrush" />
+                    <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="DetailPaneBrush" />
+                    <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="DetailPaneBrush" />
+                    <StaticResource x:Key="ListViewItemBackgroundSelectedDisabled" ResourceKey="DetailPaneBrush" />
                 </ListView.Resources>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:FolderPairViewModel">
