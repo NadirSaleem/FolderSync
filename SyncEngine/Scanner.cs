@@ -87,16 +87,87 @@ public static class Scanner
         return !string.Equals(leftHash, rightHash, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsExcluded(string relativePath, List<string> patterns)
+    /// <summary>
+    /// True if <paramref name="relativePath"/> — a path relative to the scan root, using '/'
+    /// separators — is excluded by any of <paramref name="patterns"/>.
+    ///
+    /// Patterns use <c>*</c> and <c>?</c> wildcards and match case-insensitively, as Windows
+    /// paths do. A pattern is read one of two ways:
+    /// <list type="bullet">
+    /// <item><description>
+    /// <b>No '/' in it</b> ("*.tmp", "Thumbs.db", "node_modules") — matched against the file's
+    /// own name, and against every folder name on its path. So a bare folder name excludes
+    /// that folder's entire contents, wherever in the tree it appears.
+    /// </description></item>
+    /// <item><description>
+    /// <b>Contains a '/'</b> ("bin/Debug", "*/obj") — anchored at the scan root, and matched
+    /// against the whole relative path as well as everything beneath it. "bin/Debug" therefore
+    /// excludes the root's bin\Debug but not src\bin\Debug.
+    /// </description></item>
+    /// </list>
+    /// Backslashes are accepted interchangeably with '/', and a trailing "/" or "/*" means the
+    /// same as the bare path — "node_modules", "node_modules\" and "node_modules/*" are one
+    /// and the same pattern. Note that <c>*</c> spans separators, so "*/obj" matches obj at any
+    /// depth below the root.
+    /// </summary>
+    public static bool IsExcluded(string relativePath, IReadOnlyList<string> patterns)
     {
         if (patterns.Count == 0)
             return false;
 
         var fileName = Path.GetFileName(relativePath);
 
-        foreach (var pattern in patterns)
+        foreach (var rawPattern in patterns)
         {
-            if (FileSystemName.MatchesSimpleExpression(pattern, fileName))
+            var pattern = NormalisePattern(rawPattern);
+            if (pattern.Length == 0)
+                continue;
+
+            if (pattern.Contains('/'))
+            {
+                if (FileSystemName.MatchesSimpleExpression(pattern, relativePath)
+                    || FileSystemName.MatchesSimpleExpression(pattern + "/*", relativePath))
+                    return true;
+            }
+            else
+            {
+                if (FileSystemName.MatchesSimpleExpression(pattern, fileName)
+                    || MatchesFolderOnPath(pattern, relativePath))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Puts a user-written pattern into the one form <see cref="IsExcluded"/> matches against:
+    /// '/' separators, no surrounding whitespace, and no trailing "/" or "/*" — both of which
+    /// people write to mean "this folder's contents" and which the folder rule already covers.
+    /// </summary>
+    private static string NormalisePattern(string pattern)
+    {
+        var normalised = pattern.Trim().Replace('\\', '/');
+
+        if (normalised.EndsWith("/*", StringComparison.Ordinal))
+            normalised = normalised[..^2];
+
+        return normalised.Trim('/');
+    }
+
+    /// <summary>
+    /// True if any folder on <paramref name="relativePath"/> matches <paramref name="pattern"/>.
+    /// The file's own name is not considered — <see cref="IsExcluded"/> tests that separately.
+    /// </summary>
+    private static bool MatchesFolderOnPath(string pattern, string relativePath)
+    {
+        var lastSeparator = relativePath.LastIndexOf('/');
+        if (lastSeparator < 0)
+            return false;
+
+        foreach (var folder in relativePath[..lastSeparator].Split('/'))
+        {
+            if (folder.Length > 0 && FileSystemName.MatchesSimpleExpression(pattern, folder))
                 return true;
         }
 
