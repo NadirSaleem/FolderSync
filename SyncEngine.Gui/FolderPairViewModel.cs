@@ -14,6 +14,8 @@ public sealed class FolderPairViewModel : ObservableObject
     private SyncMode _mode;
     private bool _isSelected;
     private DateTime? _lastRunUtc;
+    private readonly List<string> _excludePatterns;
+    private readonly bool _recursive;
 
     public FolderPairViewModel(FolderPair pair)
     {
@@ -22,6 +24,8 @@ public sealed class FolderPairViewModel : ObservableObject
         _leftPath = pair.LeftPath;
         _rightPath = pair.RightPath;
         _mode = pair.Mode;
+        _excludePatterns = new List<string>(pair.ExcludePatterns);
+        _recursive = pair.Recursive;
     }
 
     /// <summary>Checked in the pairs list to include this pair in a batch Preview/Run.</summary>
@@ -89,11 +93,24 @@ public sealed class FolderPairViewModel : ObservableObject
     /// <summary>Short one-line summary shown in the pairs list.</summary>
     public string Summary => $"{LeftPath}  →  {RightPath}";
 
+    /// <summary>
+    /// Exclude patterns as read from pairs.json. Not editable in the UI yet, but they must
+    /// still round-trip: SavePairs rewrites *every* pair through <see cref="ToFolderPair"/>,
+    /// so anything this wrapper fails to carry is erased from pairs.json the next time the
+    /// user adds, removes or edits any pair.
+    /// </summary>
+    public IReadOnlyList<string> ExcludePatterns => _excludePatterns;
+
+    /// <inheritdoc cref="ExcludePatterns"/>
+    public bool Recursive => _recursive;
+
     public FolderPair ToFolderPair() => new()
     {
         Name = Name,
         LeftPath = LeftPath,
         RightPath = RightPath,
-        Mode = Mode
+        Mode = Mode,
+        ExcludePatterns = new List<string>(_excludePatterns),
+        Recursive = _recursive
     };
 }
