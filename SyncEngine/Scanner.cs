@@ -30,11 +30,7 @@ public static class Scanner
         if (!Directory.Exists(rootPath))
             return result;
 
-        var searchOption = pair.Recursive
-            ? SearchOption.AllDirectories
-            : SearchOption.TopDirectoryOnly;
-
-        foreach (var fullPath in Directory.EnumerateFiles(rootPath, "*", searchOption))
+        foreach (var fullPath in EnumerateFiles(rootPath, pair, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -58,6 +54,57 @@ public static class Scanner
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Walks <paramref name="rootPath"/> depth-first, skipping excluded folders rather than
+    /// descending into them and discarding the contents afterwards. For a tree carrying a
+    /// node_modules or a .git that is the difference between touching every file in it on
+    /// every scan and never opening it at all.
+    ///
+    /// Errors are deliberately *not* swallowed. An unreadable folder has to fail the scan,
+    /// because a file missing from a scan is indistinguishable from a file that was deleted —
+    /// and in Echo mode a delete on the left is replayed as a delete on the right. Skipping
+    /// quietly would turn "I can't read this folder" into "delete the backup of it".
+    /// </summary>
+    private static IEnumerable<string> EnumerateFiles(
+        string rootPath,
+        FolderPair pair,
+        CancellationToken cancellationToken)
+    {
+        // These options reproduce what Directory.EnumerateFiles(path, "*", SearchOption) uses,
+        // so the set of files found is unchanged from before pruning was added: hidden and
+        // system files are still included (AttributesToSkip = 0), and an unreadable folder
+        // still throws rather than being skipped (IgnoreInaccessible = false). That last one
+        // matters more than it looks — see the remarks above.
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = pair.Recursive,
+            AttributesToSkip = 0,
+            IgnoreInaccessible = false,
+            MatchType = MatchType.Win32
+        };
+
+        var enumerable = new FileSystemEnumerable<string>(
+            rootPath,
+            (ref FileSystemEntry entry) => entry.ToFullPath(),
+            options)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory,
+
+            // The whole point of the exercise: an excluded folder is never descended into,
+            // so its contents cost nothing. One pass, same as a plain recursive enumeration.
+            ShouldRecursePredicate = (ref FileSystemEntry entry) =>
+                !IsExcluded(
+                    Path.GetRelativePath(rootPath, entry.ToFullPath()).Replace('\\', '/'),
+                    pair.ExcludePatterns)
+        };
+
+        foreach (var fullPath in enumerable)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return fullPath;
+        }
     }
 
     /// <summary>

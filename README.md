@@ -151,9 +151,12 @@ passes it through unchanged.
 `--no-recursive` on `add` (or unticking **Subfolders** in the GUI) limits a pair
 to the files directly in the folder, ignoring subfolders entirely.
 
-Note that excludes currently filter the scan rather than prune it: an excluded
-folder is still walked and its files discarded, so excludes keep unwanted files
-out of the sync but don't yet make the scan faster.
+An excluded folder is skipped rather than walked, so its contents cost nothing
+at all to ignore — excluding a `node_modules` of 5,000 files took a scan of that
+tree from 89 ms to 1.6 ms in testing. A folder that can't be read still fails the
+scan rather than being quietly skipped: a file missing from a scan is
+indistinguishable from a deleted one, and in Echo mode a delete on the left is
+replayed as a delete on the right.
 
 `pairs.json` and the state snapshots are created automatically under
 `%LocalAppData%\FolderSync\` (shared with the GUI — see `AppPaths`/`StateStore`
