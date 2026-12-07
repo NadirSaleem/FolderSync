@@ -29,6 +29,21 @@ public sealed partial class MainView : UserControl
         _theme = new ThemeController(Resources);
         _theme.ApplySaved();
         BuildAppearanceOptions();
+        VersionText.Text = $"FolderSync {AppVersion()}";
+    }
+
+    /// <summary>
+    /// The release version, as stamped into the assembly by the build. It matches the MSI's
+    /// ProductVersion because FsyncInstaller\build.ps1 takes both from &lt;Version&gt; in the
+    /// .csproj — so what this shows is what Windows reports for the installed package.
+    /// </summary>
+    private static string AppVersion()
+    {
+        var version = typeof(MainView).Assembly.GetName().Version;
+
+        // A build that somehow carries no version shouldn't put "1.0.0.0" in front of the
+        // user as though it were real — that number used to be what every build reported.
+        return version is null ? "(unknown version)" : version.ToString();
     }
 
     /// <summary>

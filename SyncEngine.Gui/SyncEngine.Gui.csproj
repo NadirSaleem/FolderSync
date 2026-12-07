@@ -9,6 +9,11 @@
          Manager is FolderSync.exe. The old name made a stray copy of the launcher
          unrecognisable as this app. -->
     <AssemblyName>FolderSync</AssemblyName>
+    <!-- The release version, shown in Settings and stamped into the binary. This is the one
+         place to bump it: FsyncInstaller\build.ps1 reads it from here for both the MSI's
+         ProductVersion and the published assembly, so the number in Settings and the number
+         Windows reports for the installed package can't drift apart. -->
+    <Version>1.0.7.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x86;x64;arm64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>

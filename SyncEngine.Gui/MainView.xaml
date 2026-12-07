@@ -82,6 +82,13 @@
                 <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" />
                 <!-- One option per theme, filled in code-behind from AppTheme.All -->
                 <RadioButtons x:Name="ThemeChoice" MaxColumns="2" />
+
+                <TextBlock Text="About" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                <!-- No AutomationProperties.Name here on purpose: the text *is* the
+                     information, so an override would have a screen reader announce the
+                     label and swallow the version number. Selectable so it can be copied
+                     into a bug report. -->
+                <TextBlock x:Name="VersionText" Opacity="0.75" IsTextSelectionEnabled="True" />
             </StackPanel>
         </ContentDialog>
 
