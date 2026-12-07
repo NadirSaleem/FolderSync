@@ -19,7 +19,7 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of FolderSync is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <Icon Id="AppIcon.exe" SourceFile="$(var.PublishDir)\SyncEngine.Gui.exe" />
+    <Icon Id="AppIcon.exe" SourceFile="$(var.PublishDir)\FolderSync.exe" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
     <Property Id="ARPNOREPAIR" Value="1" />
 
@@ -39,7 +39,7 @@
         <Shortcut Id="DesktopShortcutFile"
                   Name="FolderSync"
                   Description="Sync folder pairs"
-                  Target="[INSTALLFOLDER]SyncEngine.Gui.exe"
+                  Target="[INSTALLFOLDER]FolderSync.exe"
                   WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\FolderSync" Name="DesktopShortcutInstalled" Type="integer" Value="1" KeyPath="yes" />
       </Component>
@@ -54,7 +54,7 @@
         <Shortcut Id="StartMenuShortcutFile"
                   Name="FolderSync"
                   Description="Sync folder pairs"
-                  Target="[INSTALLFOLDER]SyncEngine.Gui.exe"
+                  Target="[INSTALLFOLDER]FolderSync.exe"
                   WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall" />
         <RegistryValue Root="HKCU" Key="Software\FolderSync" Name="StartMenuShortcutInstalled" Type="integer" Value="1" KeyPath="yes" />

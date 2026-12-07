@@ -40,9 +40,10 @@ cd FolderSync\FsyncInstaller
 .\build.ps1
 ```
 
-This publishes a self-contained `SyncEngine.Gui` build and produces
-`FsyncInstaller\FolderSyncSetup.msi` (gitignored — not checked into the repo),
-which you then run the same way as the release download above.
+This publishes a self-contained `SyncEngine.Gui` build — whose output is
+`FolderSync.exe`, since the project name and the executable name differ — and
+produces `FsyncInstaller\FolderSyncSetup.msi` (gitignored — not checked into the
+repo), which you then run the same way as the release download above.
 
 To reinstall after rebuilding, bump `$Version` in `build.ps1` (or pass
 `-Version X.Y.Z.W`) above whatever's currently installed — Windows Installer
@@ -73,11 +74,15 @@ SyncEngine/           <- UI-agnostic core library
                                      GUI see the same configured pairs
 SyncEngine.Cli/        <- console front-end, also callable from Task Scheduler
   Program.cs
-SyncEngine.Tests/      <- xUnit tests for the core engine (DiffEngine so far)
+SyncEngine.Tests/      <- xUnit tests for the core engine
   TestData.cs            terse builders for FileState/snapshots/pairs
   DiffEngineTests.cs      Echo / Contribute / Sync coverage
-  ScannerFilesDifferTests.cs  real-disk tests for hash-based conflict checks
-SyncEngine.Gui/        <- WinUI 3 desktop app
+  ScannerExcludeTests.cs   which paths an exclude pattern matches
+  ScannerWalkTests.cs       how the tree is walked (pruning, recursion, unreadable folders)
+  ScannerFilesDifferTests.cs real-disk tests for hash-based conflict checks
+  CancellationTests.cs        mid-run cancellation leaves finished files alone
+  StateStoreRenameTests.cs     a renamed pair keeps its sync history
+SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
   App.xaml(.cs)           application entry point/startup
   MainWindow.xaml(.cs)    bare Window; hosts MainView as its Content in code-behind
   MainView.xaml(.cs)       the actual UI (pairs list, detail form, preview/run, action list) —
@@ -91,7 +96,9 @@ SyncEngine.Gui/        <- WinUI 3 desktop app
   RelayCommand.cs               small ICommand for button bindings
   NullToCollapsedConverter.cs    XAML value converter (null -> Collapsed)
   SyncModeDescriptionConverter.cs XAML value converter (SyncMode -> description text)
-  Assets/                          app icon (also used by FsyncInstaller)
+  AppTheme.cs                      the colour themes; add one here and the rest follows
+  ThemeController.cs                applies a theme and remembers it in settings.json
+  Assets/                            app icon (also used by FsyncInstaller)
 ```
 
 ## How the sync decision works
@@ -228,10 +235,23 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
   `--resolve left|right|newer` flag or interactive prompt (CLI), and a
   resolve-per-row action in the GUI's plan list.
 - **Long path support** — add the `\\?\` prefix handling for paths beyond 260 chars.
-- **GUI polish** — no run history, no way to cancel an in-progress scan, and
-  the conflict rows in the plan list are just displayed, not actionable. Also
-  worth surfacing `ActionExecutor`'s per-file errors somewhere more visible
-  than the status line.
+  Nothing sets `longPathAware` in `app.manifest` either.
+- **Symlinks/junctions** — reparse points are followed and nothing guards against a
+  cycle, so a junction pointing at its own ancestor will recurse until the path
+  gives out. `Scanner`'s `ShouldRecursePredicate` is where a check belongs.
+- **GUI polish** — no run history, and the conflict rows in the plan list are just
+  displayed, not actionable. `ActionExecutor` collects the *text* of each per-file
+  error and `MainViewModel` then reduces it to a count in the status line, so the
+  reason a file failed is gathered and thrown away.
+- **Editing pairs from the CLI** — there's no `remove` or `rename`, and no way to
+  change a pair's recursive flag after `add`, since `FolderPair.Recursive` is
+  init-only and would need the pair replaced rather than mutated. Exclude patterns
+  are the exception: see `sync exclude`.
 - **Real-time mode** — a `FileSystemWatcher`-based mode that debounces changes and
   triggers a mini-sync, as an alternative to scheduled/manual runs.
-- **Symlinks/junctions** — currently untested; decide whether to follow or skip them.
+- **Test coverage is uneven** — `ActionExecutor`, the only code that writes to disk,
+  is covered for cancellation but not for its copy/delete/conflict logic, and the
+  CLI has no tests at all. `SyncEngine.Tests` also targets `net8.0` and so can't
+  reference the GUI, which leaves `FolderPairViewModel` untested — including the
+  round-trip that stops a pair's excludes being erased on save.
+- **No CI** — `dotnet test` runs only when someone remembers to run it.

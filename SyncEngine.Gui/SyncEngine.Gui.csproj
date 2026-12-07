@@ -5,6 +5,10 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>FolderSync.Gui</RootNamespace>
+    <!-- The project is still SyncEngine.Gui, but what users see, launch and find in Task
+         Manager is FolderSync.exe. The old name made a stray copy of the launcher
+         unrecognisable as this app. -->
+    <AssemblyName>FolderSync</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x86;x64;arm64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
