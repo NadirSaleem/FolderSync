@@ -15,7 +15,7 @@ public sealed class FolderPairViewModel : ObservableObject
     private bool _isSelected;
     private DateTime? _lastRunUtc;
     private readonly List<string> _excludePatterns;
-    private readonly bool _recursive;
+    private bool _recursive;
 
     public FolderPairViewModel(FolderPair pair)
     {
@@ -94,15 +94,43 @@ public sealed class FolderPairViewModel : ObservableObject
     public string Summary => $"{LeftPath}  →  {RightPath}";
 
     /// <summary>
-    /// Exclude patterns as read from pairs.json. Not editable in the UI yet, but they must
-    /// still round-trip: SavePairs rewrites *every* pair through <see cref="ToFolderPair"/>,
-    /// so anything this wrapper fails to carry is erased from pairs.json the next time the
-    /// user adds, removes or edits any pair.
+    /// Exclude patterns, as carried through from pairs.json. Everything this wrapper fails to
+    /// carry is erased on the next save, since SavePairs rewrites *every* pair through
+    /// <see cref="ToFolderPair"/>.
     /// </summary>
     public IReadOnlyList<string> ExcludePatterns => _excludePatterns;
 
-    /// <inheritdoc cref="ExcludePatterns"/>
-    public bool Recursive => _recursive;
+    /// <summary>
+    /// The patterns as the edit box shows them: one per line, which is how people think about
+    /// a list of them. Blank lines are dropped rather than stored, so a trailing newline left
+    /// behind while typing doesn't become an empty pattern in pairs.json.
+    /// </summary>
+    public string ExcludePatternsText
+    {
+        get => string.Join(Environment.NewLine, _excludePatterns);
+        set
+        {
+            var parsed = ParsePatterns(value);
+            if (_excludePatterns.SequenceEqual(parsed, StringComparer.Ordinal))
+                return;
+
+            _excludePatterns.Clear();
+            _excludePatterns.AddRange(parsed);
+            OnPropertyChanged(nameof(ExcludePatternsText));
+        }
+    }
+
+    /// <summary>Whether subfolders are scanned. False means the top folder only.</summary>
+    public bool Recursive
+    {
+        get => _recursive;
+        set => SetField(ref _recursive, value);
+    }
+
+    private static List<string> ParsePatterns(string? text) =>
+        (text ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
 
     public FolderPair ToFolderPair() => new()
     {

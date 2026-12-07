@@ -124,6 +124,37 @@ dotnet run -- preview Documents
 dotnet run -- run Documents
 ```
 
+### Excluding files and folders
+
+A pair can skip files by pattern, set either at `add` time or afterwards:
+
+```powershell
+sync add Code "C:\src" "D:\Backup\src" Echo --exclude "*.tmp" --exclude node_modules
+sync exclude Code                        # show what this pair skips
+sync exclude Code --add "bin\Debug"
+sync exclude Code --remove "*.tmp"
+sync exclude Code --clear
+```
+
+Patterns use `*` and `?`, match case-insensitively, and are read one of two ways:
+
+| Pattern | Meaning |
+| --- | --- |
+| `*.tmp`, `Thumbs.db` | That file name, anywhere in the tree |
+| `node_modules` | That **folder** and everything in it, at any depth |
+| `bin\Debug` | Anchored at the top of the pair — skips `bin\Debug` but not `src\bin\Debug` |
+
+A trailing `\` or `\*` means the same as the bare name, and forward slashes work
+interchangeably with backslashes. Quote any pattern containing `*` so the shell
+passes it through unchanged.
+
+`--no-recursive` on `add` (or unticking **Subfolders** in the GUI) limits a pair
+to the files directly in the folder, ignoring subfolders entirely.
+
+Note that excludes currently filter the scan rather than prune it: an excluded
+folder is still walked and its files discarded, so excludes keep unwanted files
+out of the sync but don't yet make the scan faster.
+
 `pairs.json` and the state snapshots are created automatically under
 `%LocalAppData%\FolderSync\` (shared with the GUI — see `AppPaths`/`StateStore`
 in `SyncEngine`), not next to the executable. Point Windows Task Scheduler at
@@ -175,6 +206,11 @@ editable name/paths/mode form, a Preview/Run pair of buttons, a table of
 planned changes (with conflicts visually flagged), and a status line. Preview
 and Run both use the hash-backed conflict check described above, run off the
 UI thread so the window doesn't freeze during a scan.
+
+The form's **Exclude** box takes one pattern per line, using the same syntax as
+the CLI's `--exclude` (see [Excluding files and folders](#excluding-files-and-folders)),
+and the **Subfolders** tick box is the GUI's equivalent of `--no-recursive`.
+Both are saved with the rest of the pair when you click Save.
 
 The gear button beside the pairs list opens **Settings → Appearance**, which
 switches the window between four colour themes — Blue (the default), Purple,

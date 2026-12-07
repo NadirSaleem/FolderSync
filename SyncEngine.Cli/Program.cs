@@ -2,10 +2,12 @@ using System.Text.Json;
 using FolderSync.Engine;
 
 // Usage:
-//   sync list                                   - show configured pairs
-//   sync preview <pairName>                      - show what would change, apply nothing
-//   sync run <pairName>                          - apply changes
-//   sync add <name> <leftPath> <rightPath> <mode> - add a pair to pairs.json (Echo|Sync|Contribute)
+//   sync list                                     - show configured pairs
+//   sync preview <pairName>                       - show what would change, apply nothing
+//   sync run <pairName>                           - apply changes
+//   sync add <name> <leftPath> <rightPath> <mode> - add a pair to pairs.json (Echo|Sync|Contribute),
+//                                                   optionally --exclude <pattern> / --no-recursive
+//   sync exclude <pairName> ...                   - show or change a pair's exclude patterns
 //
 // Pairs are stored in pairs.json under %LocalAppData%\FolderSync, shared with the GUI.
 
@@ -26,20 +28,18 @@ switch (args[0].ToLowerInvariant())
         return 0;
 
     case "add":
-        if (args.Length != 5)
+        if (!TryParseAdd(args, out var newPair, out var addError))
         {
-            Console.WriteLine("Usage: sync add <name> <leftPath> <rightPath> <Echo|Sync|Contribute>");
+            Console.WriteLine(addError);
             return 1;
         }
-        if (!Enum.TryParse<SyncMode>(args[4], ignoreCase: true, out var mode))
-        {
-            Console.WriteLine("Mode must be one of: Echo, Sync, Contribute");
-            return 1;
-        }
-        pairs.Add(new FolderPair { Name = args[1], LeftPath = args[2], RightPath = args[3], Mode = mode });
+        pairs.Add(newPair);
         SavePairs(pairsFilePath, pairs);
-        Console.WriteLine($"Added pair '{args[1]}'.");
+        Console.WriteLine($"Added pair '{newPair.Name}'.");
         return 0;
+
+    case "exclude":
+        return EditExcludes(pairs, pairsFilePath, args);
 
     case "preview":
     case "run":
@@ -132,7 +132,182 @@ void ListPairs(List<FolderPair> pairList)
     }
 
     foreach (var p in pairList)
+    {
         Console.WriteLine($"{p.Name,-20} [{p.Mode,-10}] {p.LeftPath}  <->  {p.RightPath}");
+
+        // Only worth a second line when the pair isn't on the defaults, so a plain list
+        // stays one line per pair.
+        var notes = new List<string>();
+        if (p.ExcludePatterns.Count > 0)
+            notes.Add($"excluding {string.Join(", ", p.ExcludePatterns)}");
+        if (!p.Recursive)
+            notes.Add("top folder only");
+
+        if (notes.Count > 0)
+            Console.WriteLine($"{"",-20} {string.Join("; ", notes)}");
+    }
+}
+
+/// <summary>
+/// Parses 'sync add': four positional values in order, plus any number of --exclude
+/// patterns and an optional --no-recursive, which may appear anywhere after the verb.
+/// </summary>
+bool TryParseAdd(string[] arguments, out FolderPair pair, out string error)
+{
+    pair = null!;
+    error = string.Empty;
+
+    var positional = new List<string>();
+    var excludes = new List<string>();
+    var recursive = true;
+
+    for (var i = 1; i < arguments.Length; i++)
+    {
+        switch (arguments[i].ToLowerInvariant())
+        {
+            case "--exclude":
+                if (i + 1 >= arguments.Length)
+                {
+                    error = "--exclude needs a pattern, e.g. --exclude \"*.tmp\"";
+                    return false;
+                }
+                excludes.Add(arguments[++i]);
+                break;
+
+            case "--no-recursive":
+                recursive = false;
+                break;
+
+            default:
+                if (arguments[i].StartsWith("--", StringComparison.Ordinal))
+                {
+                    error = $"Unknown option '{arguments[i]}'.";
+                    return false;
+                }
+                positional.Add(arguments[i]);
+                break;
+        }
+    }
+
+    if (positional.Count != 4)
+    {
+        error = "Usage: sync add <name> <leftPath> <rightPath> <Echo|Sync|Contribute> "
+              + "[--exclude <pattern>]... [--no-recursive]";
+        return false;
+    }
+
+    if (!Enum.TryParse<SyncMode>(positional[3], ignoreCase: true, out var parsedMode))
+    {
+        error = "Mode must be one of: Echo, Sync, Contribute";
+        return false;
+    }
+
+    pair = new FolderPair
+    {
+        Name = positional[0],
+        LeftPath = positional[1],
+        RightPath = positional[2],
+        Mode = parsedMode,
+        ExcludePatterns = excludes,
+        Recursive = recursive
+    };
+    return true;
+}
+
+/// <summary>
+/// Shows or changes one pair's exclude patterns. With no options it just lists them, so
+/// 'sync exclude Music' is a safe way to see what a pair currently skips.
+/// </summary>
+int EditExcludes(List<FolderPair> pairList, string path, string[] arguments)
+{
+    if (arguments.Length < 2)
+    {
+        Console.WriteLine("Usage: sync exclude <pairName> [--add <pattern>] [--remove <pattern>] [--clear]");
+        return 1;
+    }
+
+    var name = arguments[1];
+    var pair = pairList.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    if (pair is null)
+    {
+        Console.WriteLine($"No pair named '{name}'. Run 'sync list' to see configured pairs.");
+        return 1;
+    }
+
+    var changed = false;
+
+    for (var i = 2; i < arguments.Length; i++)
+    {
+        switch (arguments[i].ToLowerInvariant())
+        {
+            case "--add":
+                if (i + 1 >= arguments.Length)
+                {
+                    Console.WriteLine("--add needs a pattern, e.g. --add \"*.tmp\"");
+                    return 1;
+                }
+
+                var toAdd = arguments[++i];
+                if (pair.ExcludePatterns.Any(p => p.Equals(toAdd, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Console.WriteLine($"'{toAdd}' is already excluded.");
+                }
+                else
+                {
+                    pair.ExcludePatterns.Add(toAdd);
+                    changed = true;
+                }
+                break;
+
+            case "--remove":
+                if (i + 1 >= arguments.Length)
+                {
+                    Console.WriteLine("--remove needs a pattern.");
+                    return 1;
+                }
+
+                var toRemove = arguments[++i];
+                var match = pair.ExcludePatterns
+                    .FirstOrDefault(p => p.Equals(toRemove, StringComparison.OrdinalIgnoreCase));
+                if (match is null)
+                {
+                    Console.WriteLine($"'{toRemove}' isn't in this pair's exclude list.");
+                }
+                else
+                {
+                    pair.ExcludePatterns.Remove(match);
+                    changed = true;
+                }
+                break;
+
+            case "--clear":
+                if (pair.ExcludePatterns.Count > 0)
+                {
+                    pair.ExcludePatterns.Clear();
+                    changed = true;
+                }
+                break;
+
+            default:
+                Console.WriteLine($"Unknown option '{arguments[i]}'.");
+                return 1;
+        }
+    }
+
+    if (changed)
+        SavePairs(path, pairList);
+
+    if (pair.ExcludePatterns.Count == 0)
+    {
+        Console.WriteLine($"'{pair.Name}' excludes nothing.");
+        return 0;
+    }
+
+    Console.WriteLine($"'{pair.Name}' excludes:");
+    foreach (var pattern in pair.ExcludePatterns)
+        Console.WriteLine($"  {pattern}");
+
+    return 0;
 }
 
 List<FolderPair> LoadPairs(string path)
@@ -158,7 +333,16 @@ void PrintUsage()
         Usage:
           sync list
           sync add <name> <leftPath> <rightPath> <Echo|Sync|Contribute>
+                   [--exclude <pattern>]... [--no-recursive]
+          sync exclude <pairName> [--add <pattern>] [--remove <pattern>] [--clear]
           sync preview <pairName>
           sync run <pairName>
+
+        Exclude patterns:
+          A bare name matches files and folders at any depth, so "*.tmp", "Thumbs.db"
+          and "node_modules" each skip every match in the tree. A pattern containing a
+          slash is anchored at the top of the folder, so "bin\Debug" skips the top-level
+          bin\Debug but leaves src\bin\Debug alone. Quote patterns containing * so the
+          shell passes them through unchanged.
         """);
 }
