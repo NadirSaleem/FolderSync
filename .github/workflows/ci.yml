@@ -1,0 +1,72 @@
+name: CI
+
+# Every push and every pull request. The engine's tests are the point, but the build covers
+# SyncEngine.Gui too: the GUI has no tests of its own — SyncEngine.Tests targets net8.0 and
+# references only SyncEngine, so it structurally cannot load WinUI types — which makes
+# "does it still compile" the only automated check the GUI gets. That needs Windows.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          # global.json pins 8.0.424 with rollForward latestFeature, so any 8.0.4xx will do.
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore
+
+      # -warnaserror because the suite is kept at zero warnings, and a warning that only
+      # shows up locally is one nobody sees: an xUnit1031 (blocking Task.Wait in a test) once
+      # survived a commit here purely because an incremental build didn't recompile the test
+      # project. --no-incremental is belt and braces on a fresh checkout.
+      - name: Build
+        run: dotnet build --no-restore --no-incremental -warnaserror
+
+      # The count is checked as well as the result, because several tests adapt to the machine
+      # rather than failing on it — right for a local run, but it means CI could go green while
+      # silently testing less:
+      #   LongPathTests     need the OS-wide LongPathsEnabled, which a runner may not have, and
+      #                     return early if they cannot build a path past 260 characters.
+      #   ScanPairTests     two need an unused drive letter, to tell "the disk isn't there"
+      #                     apart from "the folder isn't there".
+      #   ScannerWalkTests  the unreadable-folder test denies itself read access, which a
+      #                     runner holding backup privileges could bypass.
+      # Without this a quietly shrinking suite would look identical to a healthy one.
+      - name: Test
+        shell: pwsh
+        run: |
+          dotnet test SyncEngine.Tests/SyncEngine.Tests.csproj --no-build |
+            Tee-Object -Variable output |
+            Out-Host
+
+          $match = $output | Select-String -Pattern 'Total:\s*(\d+)'
+          if (-not $match) {
+            Write-Error 'Could not read the test total from dotnet test output.'
+            exit 1
+          }
+
+          $total = [int]$match.Matches[0].Groups[1].Value
+          Write-Host "::notice::$total tests ran"
+
+          $expected = 110
+          if ($total -lt $expected) {
+            Write-Error "Only $total tests ran, expected at least $expected. Tests that skip themselves on an unsuitable machine may be silently opting out."
+            exit 1
+          }
