@@ -19,6 +19,14 @@ public static class Scanner
     /// counter, not a percentage.
     /// </param>
     /// <exception cref="OperationCanceledException">If <paramref name="cancellationToken"/> fires mid-scan.</exception>
+    /// <exception cref="DirectoryNotFoundException">
+    /// If <paramref name="rootPath"/> does not exist. This deliberately does *not* scan as
+    /// empty: an empty result means "every file here is gone", which Echo replays as deletions
+    /// on the other side, so a folder that is merely absent (drive not mounted, folder renamed)
+    /// would read as a folder whose contents were all deleted. Callers that can legitimately
+    /// tolerate an absent folder — a destination that does not exist yet — must check for it
+    /// and substitute an empty dictionary themselves, which <see cref="ScanPair"/> does.
+    /// </exception>
     public static Dictionary<string, FileState> Scan(
         string rootPath,
         FolderPair pair,
@@ -28,7 +36,7 @@ public static class Scanner
         var result = new Dictionary<string, FileState>(StringComparer.OrdinalIgnoreCase);
 
         if (!Directory.Exists(rootPath))
-            return result;
+            throw new DirectoryNotFoundException($"Folder not found: '{rootPath}'.");
 
         foreach (var fullPath in EnumerateFiles(rootPath, pair, cancellationToken))
         {
@@ -54,6 +62,85 @@ public static class Scanner
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Scans both sides of <paramref name="pair"/>. Use this rather than calling
+    /// <see cref="Scan"/> twice: it enforces which sides have to actually be present before
+    /// a plan is built from them.
+    /// </summary>
+    /// <remarks>
+    /// A missing folder must not be treated as an empty one. An empty side means "every file
+    /// that was here is gone", and Echo replays a deletion on the left as a deletion on the
+    /// right — so running a pair whose left side merely failed to mount would delete the whole
+    /// right-hand copy. Which sides must exist therefore follows the mode:
+    /// <list type="bullet">
+    /// <item><b>Echo</b> and <b>Contribute</b> derive the plan from the left alone, so the left
+    /// must exist. The right is a destination and may legitimately not exist yet — a pair that
+    /// has never been run — in which case it scans as empty and everything is copied into it.</item>
+    /// <item><b>Sync</b> derives the plan from both sides, so both must exist; a side that is
+    /// absent rather than empty would propagate deletions the user never made.</item>
+    /// </list>
+    /// An absent destination is accepted only when the volume it sits on is reachable,
+    /// otherwise an unmounted drive would be recreated file by file somewhere unintended.
+    /// A folder that exists but is empty is left alone to mean what it says: its files really
+    /// were deleted, and that deletion should propagate.
+    /// </remarks>
+    /// <exception cref="PairNotReadyException">If a folder this pair's mode requires is unavailable.</exception>
+    /// <exception cref="OperationCanceledException">If <paramref name="cancellationToken"/> fires mid-scan.</exception>
+    public static (Dictionary<string, FileState> Left, Dictionary<string, FileState> Right) ScanPair(
+        FolderPair pair,
+        Action? onFileScanned = null,
+        CancellationToken cancellationToken = default)
+    {
+        RequirePresent(pair, pair.LeftPath, "left");
+
+        if (pair.Mode == SyncMode.Sync)
+            RequirePresent(pair, pair.RightPath, "right");
+        else if (!Directory.Exists(pair.RightPath))
+            RequireVolume(pair, pair.RightPath, "right");
+
+        var left = Scan(pair.LeftPath, pair, onFileScanned, cancellationToken);
+
+        // Echo/Contribute with a destination that does not exist yet: confirmed creatable
+        // above, so an empty right is the truth rather than a guess, and every file on the
+        // left is "new on right" and gets copied in.
+        var right = Directory.Exists(pair.RightPath)
+            ? Scan(pair.RightPath, pair, onFileScanned, cancellationToken)
+            : new Dictionary<string, FileState>(StringComparer.OrdinalIgnoreCase);
+
+        return (left, right);
+    }
+
+    private static void RequirePresent(FolderPair pair, string path, string side)
+    {
+        if (!Directory.Exists(path))
+            throw new PairNotReadyException(pair.Name, path, side, !VolumeExists(path));
+    }
+
+    private static void RequireVolume(FolderPair pair, string path, string side)
+    {
+        if (!VolumeExists(path))
+            throw new PairNotReadyException(pair.Name, path, side, volumeMissing: true);
+    }
+
+    /// <summary>
+    /// True if the drive or share a path sits on is reachable, which separates "the folder was
+    /// deleted or renamed" from "the disk isn't there" — different causes, different fixes.
+    /// </summary>
+    private static bool VolumeExists(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            // A relative path has no root to check; don't claim the volume is missing.
+            return string.IsNullOrEmpty(root) || Directory.Exists(root);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // A path malformed enough that it has no resolvable root isn't a missing volume.
+            return true;
+        }
     }
 
     /// <summary>
@@ -219,5 +306,44 @@ public static class Scanner
         }
 
         return false;
+    }
+}
+
+/// <summary>
+/// Thrown when a pair can't be scanned because a folder its mode depends on is unavailable.
+/// Carries which side and why, so a caller can say what to reconnect or fix rather than
+/// surfacing a bare I/O error — and so the user knows nothing was changed.
+/// </summary>
+public sealed class PairNotReadyException : Exception
+{
+    public PairNotReadyException(string pairName, string folderPath, string side, bool volumeMissing)
+        : base(BuildMessage(pairName, folderPath, side, volumeMissing))
+    {
+        PairName = pairName;
+        FolderPath = folderPath;
+        Side = side;
+        VolumeMissing = volumeMissing;
+    }
+
+    public string PairName { get; }
+
+    public string FolderPath { get; }
+
+    /// <summary>"left" or "right".</summary>
+    public string Side { get; }
+
+    /// <summary>True when the drive or share itself is unreachable, not just the folder.</summary>
+    public bool VolumeMissing { get; }
+
+    private static string BuildMessage(string pairName, string folderPath, string side, bool volumeMissing)
+    {
+        var cause = volumeMissing
+            ? "the drive or share it lives on isn't available"
+            : "it doesn't exist";
+
+        return $"Pair '{pairName}': can't read the {side} folder '{folderPath}' — {cause}. "
+             + "Nothing was scanned and nothing was changed. A missing folder isn't the same as "
+             + "an empty one: carrying on would read every file on the other side as deleted and "
+             + "plan to remove it. Reconnect the drive or fix the path, then run again.";
     }
 }

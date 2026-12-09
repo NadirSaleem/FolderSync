@@ -320,13 +320,13 @@ public sealed class MainViewModel : ObservableObject
 
                     try
                     {
-                        var newSnapshot = new PairSnapshot
+                        var (newLeft, newRight) = Scanner.ScanPair(pair, OnFileScanned, cancellationToken);
+                        _stateStore.Save(stateKey, new PairSnapshot
                         {
-                            Left = Scanner.Scan(pair.LeftPath, pair, OnFileScanned, cancellationToken),
-                            Right = Scanner.Scan(pair.RightPath, pair, OnFileScanned, cancellationToken),
+                            Left = newLeft,
+                            Right = newRight,
                             LastRunUtc = DateTime.UtcNow
-                        };
-                        _stateStore.Save(stateKey, newSnapshot);
+                        });
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
@@ -383,8 +383,7 @@ public sealed class MainViewModel : ObservableObject
                 ReportStatus($"Scanning… {scanned:N0} file(s) found so far");
         }
 
-        var currentLeft = Scanner.Scan(pair.LeftPath, pair, OnFileScanned, cancellationToken);
-        var currentRight = Scanner.Scan(pair.RightPath, pair, OnFileScanned, cancellationToken);
+        var (currentLeft, currentRight) = Scanner.ScanPair(pair, OnFileScanned, cancellationToken);
         var snapshot = _stateStore.Load(stateKey);
 
         var plan = DiffEngine.BuildPlan(pair, currentLeft, currentRight, snapshot, relPath =>

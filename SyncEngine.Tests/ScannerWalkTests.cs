@@ -155,10 +155,19 @@ public class ScannerWalkTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// This used to assert the opposite — that a missing root scanned as empty. That was the
+    /// bug: an empty scan means "every file here is gone", which Echo replays as deletions on
+    /// the other side, so a pair whose left side failed to mount planned to delete the whole
+    /// right-hand copy. A folder that isn't there has to fail, not return nothing.
+    /// </summary>
     [Fact]
-    public void Scan_MissingRoot_ReturnsEmptyRatherThanThrowing()
+    public void Scan_MissingRoot_ThrowsRatherThanScanningAsEmpty()
     {
-        Assert.Empty(Scanner.Scan(Path.Combine(_root, "not-there"), Pair()));
+        var missing = Path.Combine(_root, "not-there");
+
+        var ex = Assert.Throws<DirectoryNotFoundException>(() => Scanner.Scan(missing, Pair()));
+        Assert.Contains(missing, ex.Message);
     }
 
     private Dictionary<string, FileState> Scan(FolderPair pair) => Scanner.Scan(_root, pair);

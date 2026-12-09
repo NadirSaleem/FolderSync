@@ -106,8 +106,10 @@ SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
 Each run:
 1. **Scan** both folders (`Scanner`) — fast size+timestamp comparison, no hashing by default.
 2. **Load** the last-known state of both sides from `pairs.json`'s companion snapshot (`StateStore`).
-3. **Diff** current vs. last-known state to classify every file as new / modified /
-   deleted / unchanged on each side (`DiffEngine`).
+3. **Diff** the two sides (`DiffEngine`). **Sync** compares each side against the
+   last-known snapshot, to classify every file as new / modified / deleted / unchanged
+   on that side. **Echo** and **Contribute** compare the two sides directly against
+   each other and ignore the snapshot.
 4. Apply mode rules:
    - **Echo** — left is master, right mirrors it exactly, including deletes.
    - **Contribute** — same as Echo but never deletes on the right.
@@ -119,11 +121,24 @@ Each run:
 5. **Preview** shows the plan without touching disk. **Run** applies it, then saves
    a fresh snapshot so next time's diff is accurate.
 
-A run with nothing to do still saves that snapshot. That is the only way a pair which
-is already in sync gets any state at all, and it matters: with no snapshot, step 3 has
-nothing to compare against, so a file you later delete on one side looks like a file
-that is *new on the other* — and gets copied back rather than removed. Run an in-sync
-pair once and deletions behave correctly from then on.
+Step 1 refuses rather than guessing when a folder it needs isn't there. A folder that is
+**missing** is not the same as one that is **empty**: an empty side means every file that
+was there is gone, which Echo faithfully reproduces by deleting the other side. So a pair
+whose source folder failed to mount would otherwise wipe its own backup. Which sides must
+be present depends on the mode — Echo and Contribute need the left, since that is what the
+plan is derived from, while Sync needs both. A destination that doesn't exist yet is fine
+(it gets created), as long as the drive it lives on is reachable. A folder that exists and
+is genuinely empty still propagates its deletions, as it should.
+
+A run with nothing to do still saves that snapshot. That is the only way a pair which is
+already in sync gets any state at all, and in **Sync** mode it matters: with no snapshot
+step 3 has nothing to compare against, so a file you later delete on one side looks like
+a file that is *new on the other* — and gets copied back rather than removed. Run an
+in-sync Sync pair once and deletions behave correctly from then on.
+
+Echo and Contribute pairs are unaffected either way, because their diff never reads the
+snapshot — a file only on the right is a deletion to Echo whether or not state was ever
+recorded. They still save one, so it is already there if you switch the pair to Sync.
 
 ### Settling conflicts
 

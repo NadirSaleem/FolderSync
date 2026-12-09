@@ -120,8 +120,19 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
         return 1;
     }
 
-    var currentLeft = Scanner.Scan(pair.LeftPath, pair);
-    var currentRight = Scanner.Scan(pair.RightPath, pair);
+    Dictionary<string, FileState> currentLeft, currentRight;
+    try
+    {
+        (currentLeft, currentRight) = Scanner.ScanPair(pair);
+    }
+    catch (PairNotReadyException ex)
+    {
+        // A folder this pair depends on is unavailable. Say which and why: left alone, a
+        // missing side scans as empty and Echo turns that into deleting the other side.
+        Console.WriteLine(ex.Message);
+        return 1;
+    }
+
     PairSnapshot snapshot;
     try
     {
@@ -149,18 +160,23 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
             return 0;
 
         // Still record the state. Returning here without saving was how a pair that was
-        // already in sync never got a snapshot at all — and with no snapshot the next run
-        // can't tell a deletion from a file that was never on that side, so deleting a file
-        // would see it copied back from the other side instead of removed. Both sides were
-        // just scanned and agree, so the scans we already have are the snapshot; nothing
-        // changed on disk, so there is nothing to re-read.
+        // already in sync never got a snapshot at all. That only changes what happens in
+        // Sync mode, the one mode whose diff consults the snapshot: without one it can't
+        // tell a deletion from a file that was never on that side, so deleting a file
+        // would see it copied back from the other side instead of removed. Echo and
+        // Contribute compare the two sides against each other and ignore the snapshot
+        // entirely, so for them this is only state kept ready in case the mode changes.
+        // Both sides were just scanned and agree, so the scans we already have are the
+        // snapshot; nothing changed on disk, so there is nothing to re-read.
         stateStore.Save(pair.Name, new PairSnapshot
         {
             Left = currentLeft,
             Right = currentRight,
             LastRunUtc = DateTime.UtcNow
         });
-        Console.WriteLine("Recorded the current state, so deletions can be detected next run.");
+        Console.WriteLine(pair.Mode == SyncMode.Sync
+            ? "Recorded the current state, so deletions can be detected next run."
+            : "Recorded the current state.");
         return 0;
     }
 
@@ -191,13 +207,24 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
         Console.WriteLine($"  ERROR: {error}");
 
     // Re-scan after applying so the saved snapshot reflects the post-sync reality.
-    var newSnapshot = new PairSnapshot
+    try
     {
-        Left = Scanner.Scan(pair.LeftPath, pair),
-        Right = Scanner.Scan(pair.RightPath, pair),
-        LastRunUtc = DateTime.UtcNow
-    };
-    stateStore.Save(pair.Name, newSnapshot);
+        var (newLeft, newRight) = Scanner.ScanPair(pair);
+        stateStore.Save(pair.Name, new PairSnapshot
+        {
+            Left = newLeft,
+            Right = newRight,
+            LastRunUtc = DateTime.UtcNow
+        });
+    }
+    catch (PairNotReadyException ex)
+    {
+        // A folder went away mid-run (drive pulled, say). Keep the old snapshot rather than
+        // saving one built from a half-readable tree — a snapshot claiming files are gone
+        // is what makes the *next* run delete them.
+        Console.WriteLine($"\nApplied, but the state snapshot was not updated: {ex.Message}");
+        return 1;
+    }
 
     return result.Errors.Count > 0 ? 1 : 0;
 }
