@@ -20,7 +20,9 @@ public sealed class MainViewModel : ObservableObject
 
     // Keyed by pair view-model instance (identity is stable even if Name is edited) so
     // Run can re-apply exactly what Preview last computed for each checked pair.
-    private readonly Dictionary<FolderPairViewModel, List<SyncAction>> _lastPlans = new();
+    // Rows rather than raw actions: a conflict row carries how the user chose to settle
+    // it, so the rows are what the run has to be built from.
+    private readonly Dictionary<FolderPairViewModel, List<ActionRow>> _lastPlans = new();
 
     // Non-null while a Preview or Run is in progress; Cancel signals it.
     private CancellationTokenSource? _operationCts;
@@ -203,10 +205,11 @@ public sealed class MainViewModel : ObservableObject
             try
             {
                 var (plan, conflictCount) = await Task.Run(() => BuildPlan(pair, pairVm.SavedName, cancellationToken));
-                _lastPlans[pairVm] = plan;
+                var rows = plan.Select(action => new ActionRow(action, pair)).ToList();
+                _lastPlans[pairVm] = rows;
 
-                foreach (var action in plan)
-                    Plan.Add(new ActionRow(action, pair.Name));
+                foreach (var row in rows)
+                    Plan.Add(row);
 
                 totalActions += plan.Count;
                 totalConflicts += conflictCount;
@@ -239,7 +242,7 @@ public sealed class MainViewModel : ObservableObject
                 : $"{totalActions} change(s) planned across {pairCount} pair(s).";
 
         if (totalConflicts > 0)
-            summary += $" {totalConflicts} conflict(s) need manual resolution.";
+            summary += $" {totalConflicts} conflict(s) — choose how to settle each one in the list.";
 
         if (failures.Count > 0)
             summary += $" Error scanning {failures.Count}: {string.Join("; ", failures)}";
@@ -271,7 +274,9 @@ public sealed class MainViewModel : ObservableObject
             }
 
             var pair = pairVm.ToFolderPair();
-            var plan = _lastPlans[pairVm];
+            // Built now, so each conflict row contributes whatever its chosen
+            // resolution settled it as — or stays a conflict for the executor to count.
+            var plan = _lastPlans[pairVm].Select(row => row.Effective).ToList();
             var stateKey = pairVm.SavedName;
 
             try

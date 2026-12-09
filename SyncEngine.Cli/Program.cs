@@ -4,7 +4,8 @@ using FolderSync.Engine;
 // Usage:
 //   sync list                                     - show configured pairs
 //   sync preview <pairName>                       - show what would change, apply nothing
-//   sync run <pairName>                           - apply changes
+//   sync run <pairName> [--resolve left|right|newer]
+//                                                 - apply changes, optionally settling conflicts
 //   sync add <name> <leftPath> <rightPath> <mode> - add a pair to pairs.json (Echo|Sync|Contribute),
 //                                                   optionally --exclude <pattern> / --no-recursive
 //   sync exclude <pairName> ...                   - show or change a pair's exclude patterns
@@ -43,12 +44,17 @@ switch (args[0].ToLowerInvariant())
 
     case "preview":
     case "run":
-        if (args.Length != 2)
+        if (args.Length < 2)
         {
-            Console.WriteLine($"Usage: sync {args[0]} <pairName>");
+            Console.WriteLine($"Usage: sync {args[0]} <pairName> [--resolve left|right|newer]");
             return 1;
         }
-        return RunPair(pairs, store, args[1], apply: args[0] == "run");
+        if (!TryParseResolution(args, out var resolution, out var resolveError))
+        {
+            Console.WriteLine(resolveError);
+            return 1;
+        }
+        return RunPair(pairs, store, args[1], apply: args[0] == "run", resolution);
 
     default:
         PrintUsage();
@@ -70,7 +76,42 @@ bool ContentsDiffer(FolderPair pair, string relativePath)
     }
 }
 
-int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool apply)
+bool TryParseResolution(string[] arguments, out ConflictResolution resolution, out string error)
+{
+    resolution = ConflictResolution.Ask;
+    error = "";
+
+    for (var i = 2; i < arguments.Length; i++)
+    {
+        if (!arguments[i].Equals("--resolve", StringComparison.OrdinalIgnoreCase))
+        {
+            error = $"Unexpected argument '{arguments[i]}'. "
+                  + $"Usage: sync {arguments[0]} <pairName> [--resolve left|right|newer]";
+            return false;
+        }
+
+        if (i + 1 >= arguments.Length)
+        {
+            error = "--resolve needs a value: left, right or newer.";
+            return false;
+        }
+
+        switch (arguments[++i].ToLowerInvariant())
+        {
+            case "left": resolution = ConflictResolution.KeepLeft; break;
+            case "right": resolution = ConflictResolution.KeepRight; break;
+            case "newer": resolution = ConflictResolution.KeepNewer; break;
+            default:
+                error = $"Unknown --resolve value '{arguments[i]}'. Use left, right or newer.";
+                return false;
+        }
+    }
+
+    return true;
+}
+
+int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool apply,
+            ConflictResolution resolution = ConflictResolution.Ask)
 {
     var pair = pairList.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     if (pair is null)
@@ -95,6 +136,11 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
 
     var plan = DiffEngine.BuildPlan(pair, currentLeft, currentRight, snapshot, relPath => ContentsDiffer(pair, relPath));
 
+    // Settle conflicts before anything is printed, so the preview shows what would actually
+    // happen rather than a list of conflicts followed by a separate explanation.
+    if (resolution != ConflictResolution.Ask)
+        plan = ConflictResolver.ResolveAll(pair, plan, resolution);
+
     if (plan.Count == 0)
     {
         Console.WriteLine("Already in sync — nothing to do.");
@@ -107,7 +153,13 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
 
     var conflictCount = plan.Count(a => a.Type == ActionType.Conflict);
     if (conflictCount > 0)
-        Console.WriteLine($"\n{conflictCount} conflict(s) require manual resolution and will be skipped.");
+    {
+        Console.WriteLine($"\n{conflictCount} conflict(s) will be skipped.");
+        Console.WriteLine(resolution == ConflictResolution.Ask
+            ? "Pass --resolve left|right|newer to settle them."
+            : "--resolve newer can't settle an edit against a deletion, or two files written at "
+              + "the same moment. Use --resolve left or --resolve right for these.");
+    }
 
     if (!apply)
     {
@@ -345,8 +397,18 @@ void PrintUsage()
           sync add <name> <leftPath> <rightPath> <Echo|Sync|Contribute>
                    [--exclude <pattern>]... [--no-recursive]
           sync exclude <pairName> [--add <pattern>] [--remove <pattern>] [--clear]
-          sync preview <pairName>
-          sync run <pairName>
+          sync preview <pairName> [--resolve left|right|newer]
+          sync run <pairName> [--resolve left|right|newer]
+
+        Conflicts:
+          In Sync mode a file changed on both sides since the last run is a conflict, and
+          is reported and skipped unless you say how to settle it. --resolve left keeps
+          the left side's version, --resolve right keeps the right side's, and --resolve
+          newer keeps whichever file was written last. "Left" and "right" mean that side's
+          state wins outright, so if that side deleted the file, the deletion is what gets
+          copied across. --resolve newer cannot settle an edit against a deletion (a
+          deletion has no timestamp) or two files written at the same moment; those stay
+          conflicts. Preview with the same flag first to see what it would do.
 
         Exclude patterns:
           A bare name matches files and folders at any depth, so "*.tmp", "Thumbs.db"

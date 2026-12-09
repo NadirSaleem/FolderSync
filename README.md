@@ -119,6 +119,40 @@ Each run:
 5. **Preview** shows the plan without touching disk. **Run** applies it, then saves
    a fresh snapshot so next time's diff is accurate.
 
+### Settling conflicts
+
+A conflict is never resolved automatically — the two sides disagree and only you know
+which is right. Left alone it is reported and skipped, every run, so a conflict you
+ignore stays visible rather than being decided for you.
+
+| Resolution | What it does |
+| --- | --- |
+| *(none)* | Report and skip. The default. |
+| `left` | The left side's state wins. |
+| `right` | The right side's state wins. |
+| `newer` | Whichever file was written most recently wins. |
+
+Keeping a side means that side's **state** wins, not merely its copy of the file: if
+that side deleted the file, the deletion is what gets propagated. That matters for the
+second shape a conflict comes in — one side edited the file while the other deleted it.
+
+`newer` cannot settle every conflict. A deletion carries no timestamp, so an edit
+against a deletion has nothing to compare; and two files written in the same moment
+have no newer side. Both stay conflicts rather than being guessed at, and are still
+reported.
+
+In the **GUI**, each conflict row in the plan list has a dropdown. Choosing an option
+rewrites that row to show the copy or delete it became, so you can see what Run will do
+before running it. Rows are settled one at a time — the choice is per file, not per pair.
+
+In the **CLI**, pass `--resolve left|right|newer` to `preview` or `run`. The same flag
+on `preview` shows what it would do without touching anything:
+
+```powershell
+sync preview Photos --resolve newer
+sync run Photos --resolve newer
+```
+
 ## Build & run (requires .NET 8 SDK)
 
 ```powershell
@@ -230,19 +264,14 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
 
 ## Known gaps / next steps
 
-- **Conflict resolution** — Sync-mode conflicts are confirmed by hash but still
-  just reported and skipped, not resolved. Worth adding a
-  `--resolve left|right|newer` flag or interactive prompt (CLI), and a
-  resolve-per-row action in the GUI's plan list.
 - **Long path support** — add the `\\?\` prefix handling for paths beyond 260 chars.
   Nothing sets `longPathAware` in `app.manifest` either.
 - **Symlinks/junctions** — reparse points are followed and nothing guards against a
   cycle, so a junction pointing at its own ancestor will recurse until the path
   gives out. `Scanner`'s `ShouldRecursePredicate` is where a check belongs.
-- **GUI polish** — no run history, and the conflict rows in the plan list are just
-  displayed, not actionable. `ActionExecutor` collects the *text* of each per-file
-  error and `MainViewModel` then reduces it to a count in the status line, so the
-  reason a file failed is gathered and thrown away.
+- **GUI polish** — no run history. `ActionExecutor` collects the *text* of each
+  per-file error and `MainViewModel` then reduces it to a count in the status line,
+  so the reason a file failed is gathered and thrown away.
 - **Editing pairs from the CLI** — there's no `remove` or `rename`, and no way to
   change a pair's recursive flag after `add`, since `FolderPair.Recursive` is
   init-only and would need the pair replaced rather than mutated. Exclude patterns

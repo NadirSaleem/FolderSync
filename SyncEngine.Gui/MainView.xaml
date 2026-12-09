@@ -267,11 +267,26 @@
                                 <ColumnDefinition Width="160" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{x:Bind PairName}" Opacity="0.8" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind TypeLabel}" />
+                            <!-- Both follow the chosen resolution, so a settled conflict reads as
+                                 the copy or delete it became rather than staying a question. -->
+                            <TextBlock Grid.Column="1" Text="{x:Bind TypeLabel, Mode=OneWay}" />
                             <TextBlock Grid.Column="2" Text="{x:Bind Path}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="3" Text="{x:Bind Reason}" Opacity="0.7" FontSize="12" />
+                            <TextBlock Grid.Column="3" Text="{x:Bind Reason, Mode=OneWay}" Opacity="0.7" FontSize="12" VerticalAlignment="Center" />
+                            <!-- Only conflict rows have anything to choose. Order matches
+                                 ConflictResolution: Ask, KeepLeft, KeepRight, KeepNewer. -->
+                            <ComboBox Grid.Column="4" MinWidth="130" FontSize="12"
+                                      Visibility="{x:Bind ResolutionVisibility}"
+                                      SelectedIndex="{x:Bind ResolutionIndex, Mode=TwoWay}"
+                                      AutomationProperties.Name="How to settle this conflict"
+                                      ToolTipService.ToolTip="Keeping a side means that side's state wins — if it deleted the file, the deletion is what gets copied across.">
+                                <ComboBoxItem Content="Needs you" />
+                                <ComboBoxItem Content="Keep left" />
+                                <ComboBoxItem Content="Keep right" />
+                                <ComboBoxItem Content="Keep newer" />
+                            </ComboBox>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>

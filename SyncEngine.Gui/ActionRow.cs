@@ -1,24 +1,75 @@
+using System.ComponentModel;
 using FolderSync.Engine;
+using Microsoft.UI.Xaml;
 
 namespace FolderSync.Gui;
 
 /// <summary>
-/// Read-only display wrapper around a SyncAction, for binding in the preview ListView.
+/// Display wrapper around a SyncAction for the preview ListView. A conflict row also carries
+/// how the user wants it settled, and reports itself as the action that settling produces —
+/// so once a choice is made the row reads as what will happen, not as an unanswered question.
 /// </summary>
-public sealed class ActionRow
+public sealed class ActionRow : INotifyPropertyChanged
 {
-    public ActionRow(SyncAction action, string pairName)
+    private readonly SyncAction _planned;
+    private readonly FolderPair _pair;
+    private SyncAction _effective;
+    private ConflictResolution _resolution = ConflictResolution.Ask;
+
+    public ActionRow(SyncAction action, FolderPair pair)
     {
-        PairName = pairName;
-        Path = action.RelativePath;
-        Reason = action.Reason;
-        Type = action.Type;
+        _planned = action;
+        _pair = pair;
+        _effective = action;
+        PairName = pair.Name;
     }
 
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public string PairName { get; }
-    public string Path { get; }
-    public string Reason { get; }
-    public ActionType Type { get; }
+    public string Path => _planned.RelativePath;
+    public ActionType Type => _effective.Type;
+    public string Reason => _effective.Reason;
+
+    /// <summary>What the diff engine produced, regardless of how it has since been settled.</summary>
+    public bool IsConflict => _planned.Type == ActionType.Conflict;
+
+    public Visibility ResolutionVisibility => IsConflict ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>
+    /// Bound to the row's combo box by position, so the order here is the order of
+    /// <see cref="ConflictResolution"/>: Ask, KeepLeft, KeepRight, KeepNewer.
+    /// </summary>
+    public int ResolutionIndex
+    {
+        get => (int)_resolution;
+        set
+        {
+            var chosen = (ConflictResolution)value;
+            if (!IsConflict || _resolution == chosen)
+                return;
+
+            _resolution = chosen;
+            // Resolve once, here, rather than from the property getters: those are called
+            // repeatedly while binding, and resolving reads the disk.
+            _effective = ConflictResolver.Resolve(_pair, _planned, chosen) ?? _planned;
+
+            Notify(nameof(ResolutionIndex));
+            Notify(nameof(Type));
+            Notify(nameof(Reason));
+            Notify(nameof(TypeLabel));
+            Notify(nameof(IsUnsettled));
+        }
+    }
+
+    /// <summary>
+    /// True while this row would still be skipped — either untouched, or settled in a way
+    /// that can't decide (keeping the newer of an edit and a deletion, say).
+    /// </summary>
+    public bool IsUnsettled => _effective.Type == ActionType.Conflict;
+
+    /// <summary>The action this row will contribute to the run.</summary>
+    public SyncAction Effective => _effective;
 
     /// <summary>Short glyph-friendly label for the action column.</summary>
     public string TypeLabel => Type switch
@@ -30,4 +81,7 @@ public sealed class ActionRow
         ActionType.Conflict => "⚠ Conflict",
         _ => Type.ToString()
     };
+
+    private void Notify(string property) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
 }
