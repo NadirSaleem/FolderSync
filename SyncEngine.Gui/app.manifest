@@ -22,6 +22,14 @@
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+
+      <!-- Paths beyond MAX_PATH (260). System.IO already handles these on its own: it
+           converts to the \\?\ extended form internally, which is why scanning and copying
+           a 440-character path works without this element. Declaring it opts the rest of
+           the process in too — the Win32 and WinRT surfaces that don't go through
+           System.IO, such as the folder picker — so a deep folder can be chosen as well as
+           synced. Requires the OS-wide LongPathsEnabled, which is on here. -->
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
     </windowsSettings>
   </application>
 </assembly>

@@ -285,8 +285,12 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
 
 ## Known gaps / next steps
 
-- **Long path support** — add the `\\?\` prefix handling for paths beyond 260 chars.
-  Nothing sets `longPathAware` in `app.manifest` either.
+- ~~**Long path support**~~ — not a gap after all. `System.IO` converts to the `\\?\`
+  extended form itself, so scanning, copying and hashing past `MAX_PATH` already worked;
+  measured good to 440 characters, and pinned by `LongPathTests`. `app.manifest` now
+  declares `longPathAware` as well, which covers the Win32 and WinRT surfaces that don't
+  go through `System.IO` — the folder picker above all — so a deep folder can be *chosen*
+  and not merely synced. Both rely on the OS-wide `LongPathsEnabled`.
 - **Symlinks/junctions** — reparse points are followed and nothing guards against a
   cycle, so a junction pointing at its own ancestor will recurse until the path
   gives out. `Scanner`'s `ShouldRecursePredicate` is where a check belongs.
