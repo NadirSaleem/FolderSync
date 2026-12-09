@@ -75,14 +75,28 @@ SyncEngine/           <- UI-agnostic core library
                                      GUI see the same configured pairs
 SyncEngine.Cli/        <- console front-end, also callable from Task Scheduler
   Program.cs
-SyncEngine.Tests/      <- xUnit tests for the core engine
+SyncEngine.ViewModels/ <- the view models, deliberately free of WinUI so they can be tested
+  MainViewModel.cs       owns the pairs collection, persistence, preview/run
+  FolderPairViewModel.cs  editable wrapper around a FolderPair
+  ActionRow.cs             display wrapper around a SyncAction (+ how a conflict is settled)
+  IUiDispatcher.cs          the one thing these need from the UI: a route back to its thread.
+                             The GUI implements it over DispatcherQueue; tests use
+                             ImmediateUiDispatcher, which just runs the callback
+  ObservableObject.cs        INotifyPropertyChanged plumbing
+  RelayCommand.cs             ICommand over an async method
+SyncEngine.Tests/      <- xUnit tests for the engine and the view models
   TestData.cs            terse builders for FileState/snapshots/pairs
   DiffEngineTests.cs      Echo / Contribute / Sync coverage
   ScannerExcludeTests.cs   which paths an exclude pattern matches
   ScannerWalkTests.cs       how the tree is walked (pruning, recursion, unreadable folders)
+  ScanPairTests.cs           a missing folder is refused, an empty one still deletes
   ScannerFilesDifferTests.cs real-disk tests for hash-based conflict checks
-  CancellationTests.cs        mid-run cancellation leaves finished files alone
-  StateStoreRenameTests.cs     a renamed pair keeps its sync history
+  LongPathTests.cs            scan/copy/hash past MAX_PATH
+  CancellationTests.cs         mid-run cancellation leaves finished files alone
+  StateStoreRenameTests.cs      a renamed pair keeps its sync history
+  MainViewModelTests.cs          what Preview lists, when Run is offered
+  ActionRowTests.cs               settling a conflict changes what the row reads as
+  FolderPairViewModelTests.cs      editing a pair doesn't silently drop its excludes
 SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
   App.xaml(.cs)           application entry point/startup
   MainWindow.xaml(.cs)    bare Window; hosts MainView as its Content in code-behind
@@ -90,17 +104,25 @@ SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
                             lives in a UserControl, not directly on Window, because Window
                             doesn't derive from FrameworkElement and can't host x:Bind or
                             a Resources dictionary the way a Page/UserControl can
-  MainViewModel.cs         owns the pairs collection, persistence, preview/run
-  FolderPairViewModel.cs    editable wrapper around a FolderPair
-  ActionRow.cs               display wrapper around a SyncAction
-  ObservableObject.cs         small INotifyPropertyChanged base
-  RelayCommand.cs               small ICommand for button bindings
+  DispatcherQueueUiDispatcher.cs IUiDispatcher over WinUI's DispatcherQueue — the WinUI half
+                                  of the seam that keeps the view models testable
+  BoolToVisibilityConverter.cs   XAML value converter (true -> Visible), so a view model can
+                                  expose a bool instead of WinUI's Visibility enum
   NullToCollapsedConverter.cs    XAML value converter (null -> Collapsed)
   SyncModeDescriptionConverter.cs XAML value converter (SyncMode -> description text)
   AppTheme.cs                      the colour themes; add one here and the rest follows
   ThemeController.cs                applies a theme and remembers it in settings.json
   Assets/                            app icon (also used by FsyncInstaller)
 ```
+
+The view models deliberately live outside this project, in `SyncEngine.ViewModels`. Almost
+nothing in them is about the UI, but they used to sit here, where a `net8.0` test project
+cannot reach them — so `MainViewModel`, `ActionRow` and `FolderPairViewModel` went untested
+while carrying the conflict-resolution logic and the pairs-file persistence. The coupling
+turned out to be two lines: a `Visibility` property and `DispatcherQueue.GetForCurrentThread()`.
+Both are now interfaces or bools, implemented here. Keep `SyncEngine.ViewModels` free of
+`Microsoft.UI.*` and `Windows.*`; when a view model needs something from the UI, add an
+interface there and implement it here.
 
 ## How the sync decision works
 
@@ -236,9 +258,10 @@ dotnet test
 
 They also run in CI on every push and pull request — see
 `.github/workflows/ci.yml`. That job builds the whole solution on
-`windows-latest` with `-warnaserror`, which is the only automated check
-`SyncEngine.Gui` gets: the test project targets `net8.0` and references only
-`SyncEngine`, so it cannot load WinUI types and the GUI has no tests of its own.
+`windows-latest` with `-warnaserror`. Building there still matters for
+`SyncEngine.Gui`: its view models are tested via `SyncEngine.ViewModels`, but the
+XAML, the converters and the template wiring are only checked by compiling, and
+that needs Windows.
 The job also asserts how *many* tests ran, not just that they passed — a handful
 adapt to the machine rather than failing on it (`LongPathTests` need the
 OS-wide `LongPathsEnabled`, two `ScanPairTests` need an unused drive letter, and
@@ -316,9 +339,11 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
 - **Real-time mode** — a `FileSystemWatcher`-based mode that debounces changes and
   triggers a mini-sync, as an alternative to scheduled/manual runs.
 - **Test coverage is uneven** — `ActionExecutor`, the only code that writes to disk,
-  is covered for cancellation but not for its copy/delete/conflict logic, and the
-  CLI has no tests at all. `SyncEngine.Tests` also targets `net8.0` and so can't
-  reference the GUI, which leaves `FolderPairViewModel` untested — including the
-  round-trip that stops a pair's excludes being erased on save.
+  is covered for cancellation but not directly for its copy/delete/conflict logic,
+  and the CLI has no tests at all. The view models *are* covered now: they moved to
+  `SyncEngine.ViewModels`, which `SyncEngine.Tests` can reference, including the
+  round-trip that stops a pair's excludes being erased on save. What remains
+  untestable is the XAML itself — bindings, converters and template wiring are only
+  exercised by running the app.
 - ~~**No CI**~~ — done: `.github/workflows/ci.yml` builds and tests every push
   and pull request. See [Running the tests](#running-the-tests).

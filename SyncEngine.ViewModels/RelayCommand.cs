@@ -23,7 +23,17 @@ public sealed class RelayCommand : ICommand
     public bool CanExecute(object? parameter) =>
         !_isExecuting && (_canExecute?.Invoke() ?? true);
 
-    public async void Execute(object? parameter)
+    /// <summary>
+    /// ICommand forces <c>void</c>, which means nothing can wait for the work or observe it
+    /// failing. The real body is <see cref="ExecuteAsync"/>.
+    /// </summary>
+    public async void Execute(object? parameter) => await ExecuteAsync();
+
+    /// <summary>
+    /// What <see cref="Execute"/> delegates to. Tests await this so they can assert on the
+    /// finished state instead of racing it.
+    /// </summary>
+    public async Task ExecuteAsync()
     {
         _isExecuting = true;
         RaiseCanExecuteChanged();

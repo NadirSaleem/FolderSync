@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using FolderSync.Engine;
-using Microsoft.UI.Xaml;
 
 namespace FolderSync.Gui;
 
@@ -34,7 +33,12 @@ public sealed class ActionRow : INotifyPropertyChanged
     /// <summary>What the diff engine produced, regardless of how it has since been settled.</summary>
     public bool IsConflict => _planned.Type == ActionType.Conflict;
 
-    public Visibility ResolutionVisibility => IsConflict ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>
+    /// Whether to offer the resolution picker on this row. A bool rather than a
+    /// <c>Visibility</c>: that enum is WinUI's, and keeping it out of here is what lets these
+    /// view models be tested. The XAML converts it via <c>BoolToVisibilityConverter</c>.
+    /// </summary>
+    public bool ShowResolution => IsConflict;
 
     /// <summary>
     /// Bound to the row's combo box by position, so the order here is the order of

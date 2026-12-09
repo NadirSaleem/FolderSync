@@ -3,7 +3,6 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text.Json;
 using FolderSync.Engine;
-using Microsoft.UI.Dispatching;
 
 namespace FolderSync.Gui;
 
@@ -12,11 +11,13 @@ public sealed class MainViewModel : ObservableObject
     // Shared with the CLI: both read/write the same pairs.json and state snapshots,
     // so a pair added in one tool shows up in the other.
     private readonly string _pairsFilePath;
-    private readonly StateStore _stateStore = new();
+    private readonly StateStore _stateStore;
 
-    // Captured on construction, which always happens on the UI thread — lets background
-    // scan callbacks post status updates back without touching StatusText off-thread.
-    private readonly DispatcherQueue _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+    // Lets background scan callbacks post status updates back to the UI thread without
+    // touching StatusText off-thread. Injected rather than DispatcherQueue.GetForCurrentThread():
+    // that can only be obtained from a running WinUI app's UI thread, which made this class
+    // impossible to construct in a test.
+    private readonly IUiDispatcher _dispatcher;
 
     // Keyed by pair view-model instance (identity is stable even if Name is edited) so
     // Run can re-apply exactly what Preview last computed for each checked pair.
@@ -30,9 +31,19 @@ public sealed class MainViewModel : ObservableObject
     private FolderPairViewModel? _selectedPair;
     private string _statusText = "Check one or more pairs, then Preview to see what would change.";
 
-    public MainViewModel()
+    /// <summary>
+    /// Everything that reaches outside this class is a parameter, so a test can point it at a
+    /// temporary folder instead of the user's real <c>pairs.json</c> and snapshots. The GUI
+    /// passes the WinUI dispatcher and the shared paths; see the overload below.
+    /// </summary>
+    /// <param name="dispatcher">Route back to the UI thread. Tests pass <see cref="ImmediateUiDispatcher"/>.</param>
+    /// <param name="pairsFilePath">The pairs file to read and write. Shared with the CLI in the real app.</param>
+    /// <param name="stateStore">Where per-pair snapshots live.</param>
+    public MainViewModel(IUiDispatcher dispatcher, string pairsFilePath, StateStore stateStore)
     {
-        _pairsFilePath = AppPaths.PairsFilePath;
+        _dispatcher = dispatcher;
+        _pairsFilePath = pairsFilePath;
+        _stateStore = stateStore;
         Pairs = new ObservableCollection<FolderPairViewModel>(LoadPairs().Select(p => new FolderPairViewModel(p)));
         foreach (var pair in Pairs)
             pair.PropertyChanged += OnPairPropertyChanged;
@@ -450,10 +461,10 @@ public sealed class MainViewModel : ObservableObject
                 StatusText = text;
         }
 
-        if (_dispatcherQueue.HasThreadAccess)
+        if (_dispatcher.HasThreadAccess)
             Apply();
         else
-            _dispatcherQueue.TryEnqueue(Apply);
+            _dispatcher.Post(Apply);
     }
 
     private void RaiseCanExecuteChanged()

@@ -10,6 +10,7 @@
     <UserControl.Resources>
         <local:NullToCollapsedConverter x:Key="NullToCollapsedConverter" />
         <local:SyncModeDescriptionConverter x:Key="SyncModeDescriptionConverter" />
+        <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
 
         <!-- Every themed colour in the window comes from one of these brushes. ThemeController
              re-colours the instances in place when the theme changes, so the values below are
@@ -278,7 +279,7 @@
                             <!-- Only conflict rows have anything to choose. Order matches
                                  ConflictResolution: Ask, KeepLeft, KeepRight, KeepNewer. -->
                             <ComboBox Grid.Column="4" MinWidth="130" FontSize="12"
-                                      Visibility="{x:Bind ResolutionVisibility}"
+                                      Visibility="{x:Bind ShowResolution, Converter={StaticResource BoolToVisibilityConverter}}"
                                       SelectedIndex="{x:Bind ResolutionIndex, Mode=TwoWay}"
                                       AutomationProperties.Name="How to settle this conflict"
                                       ToolTipService.ToolTip="Keeping a side means that side's state wins — if it deleted the file, the deletion is what gets copied across.">

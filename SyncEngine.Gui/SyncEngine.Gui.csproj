@@ -43,6 +43,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SyncEngine\SyncEngine.csproj" />
+    <ProjectReference Include="..\SyncEngine.ViewModels\SyncEngine.ViewModels.csproj" />
   </ItemGroup>
 
 </Project>

@@ -12,7 +12,13 @@ public sealed partial class MainView : UserControl
     private readonly Window _owner;
     private readonly ThemeController _theme;
 
-    public MainViewModel ViewModel { get; } = new();
+    // Built here rather than inside the view model so the view model stays free of WinUI and
+    // of the real config paths — which is what makes it testable. This runs on the UI thread,
+    // which DispatcherQueueUiDispatcher requires.
+    public MainViewModel ViewModel { get; } = new(
+        new DispatcherQueueUiDispatcher(),
+        AppPaths.PairsFilePath,
+        new StateStore());
 
     /// <summary>Bound to the mode ComboBox — every value of the SyncMode enum.</summary>
     public SyncMode[] SyncModes { get; } = Enum.GetValues<SyncMode>();
