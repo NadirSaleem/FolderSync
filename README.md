@@ -1,5 +1,6 @@
 # FolderSync
 
+[![CI](https://github.com/NadirSaleem/FolderSync/actions/workflows/ci.yml/badge.svg)](https://github.com/NadirSaleem/FolderSync/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A modern, maintained replacement for SyncToy's folder-pair sync model, built for
@@ -233,6 +234,17 @@ cd FolderSync
 dotnet test
 ```
 
+They also run in CI on every push and pull request — see
+`.github/workflows/ci.yml`. That job builds the whole solution on
+`windows-latest` with `-warnaserror`, which is the only automated check
+`SyncEngine.Gui` gets: the test project targets `net8.0` and references only
+`SyncEngine`, so it cannot load WinUI types and the GUI has no tests of its own.
+The job also asserts how *many* tests ran, not just that they passed — a handful
+adapt to the machine rather than failing on it (`LongPathTests` need the
+OS-wide `LongPathsEnabled`, two `ScanPairTests` need an unused drive letter, and
+the unreadable-folder test denies itself read access), so a suite that quietly
+shrank would otherwise look exactly like a healthy one.
+
 `DiffEngineTests` covers all three modes against the scenarios that matter most:
 new/modified/deleted files on one side, unchanged files, files deleted on both
 sides since the last run (no-op), both delete-vs-modify combinations (always a
@@ -308,4 +320,5 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
   CLI has no tests at all. `SyncEngine.Tests` also targets `net8.0` and so can't
   reference the GUI, which leaves `FolderPairViewModel` untested — including the
   round-trip that stops a pair's excludes being erased on save.
-- **No CI** — `dotnet test` runs only when someone remembers to run it.
+- ~~**No CI**~~ — done: `.github/workflows/ci.yml` builds and tests every push
+  and pull request. See [Running the tests](#running-the-tests).
