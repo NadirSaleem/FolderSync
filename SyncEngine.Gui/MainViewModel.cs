@@ -43,7 +43,9 @@ public sealed class MainViewModel : ObservableObject
             () => _operationCts is null && Pairs.Any(p => p.IsSelected));
         RunCommand = new RelayCommand(
             () => RunCancellableAsync(RunAsync),
-            () => _operationCts is null && Pairs.Any(p => p.IsSelected) && _lastPlans.Values.Any(plan => plan.Count > 0));
+            // Previewed is enough — an empty plan is still worth running, because that is
+            // what records the snapshot for a pair that is already in sync.
+            () => _operationCts is null && Pairs.Any(p => p.IsSelected && _lastPlans.ContainsKey(p)));
         CancelCommand = new RelayCommand(CancelAsync, () => _operationCts is { IsCancellationRequested: false });
         AddPairCommand = new RelayCommand(AddPairAsync);
         RemovePairCommand = new RelayCommand(RemovePairAsync, () => SelectedPair is not null);
@@ -252,7 +254,11 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
-        var runnablePairs = Pairs.Where(p => p.IsSelected && _lastPlans.GetValueOrDefault(p)?.Count > 0).ToList();
+        // Pairs with an empty plan are included deliberately: applying nothing and then
+        // saving the snapshot is how an already-in-sync pair gets state at all. Without it
+        // the next run can't tell a deletion from a file that was never on that side, and
+        // would copy a deleted file back instead of removing it.
+        var runnablePairs = Pairs.Where(p => p.IsSelected && _lastPlans.ContainsKey(p)).ToList();
         if (runnablePairs.Count == 0)
             return;
 

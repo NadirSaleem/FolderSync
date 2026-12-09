@@ -144,6 +144,23 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
     if (plan.Count == 0)
     {
         Console.WriteLine("Already in sync — nothing to do.");
+
+        if (!apply)
+            return 0;
+
+        // Still record the state. Returning here without saving was how a pair that was
+        // already in sync never got a snapshot at all — and with no snapshot the next run
+        // can't tell a deletion from a file that was never on that side, so deleting a file
+        // would see it copied back from the other side instead of removed. Both sides were
+        // just scanned and agree, so the scans we already have are the snapshot; nothing
+        // changed on disk, so there is nothing to re-read.
+        stateStore.Save(pair.Name, new PairSnapshot
+        {
+            Left = currentLeft,
+            Right = currentRight,
+            LastRunUtc = DateTime.UtcNow
+        });
+        Console.WriteLine("Recorded the current state, so deletions can be detected next run.");
         return 0;
     }
 

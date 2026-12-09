@@ -119,6 +119,12 @@ Each run:
 5. **Preview** shows the plan without touching disk. **Run** applies it, then saves
    a fresh snapshot so next time's diff is accurate.
 
+A run with nothing to do still saves that snapshot. That is the only way a pair which
+is already in sync gets any state at all, and it matters: with no snapshot, step 3 has
+nothing to compare against, so a file you later delete on one side looks like a file
+that is *new on the other* — and gets copied back rather than removed. Run an in-sync
+pair once and deletions behave correctly from then on.
+
 ### Settling conflicts
 
 A conflict is never resolved automatically — the two sides disagree and only you know
