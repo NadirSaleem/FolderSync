@@ -35,7 +35,36 @@ public sealed class StateStore
     {
         var path = SnapshotPath(pairName);
         var json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(path, json);
+
+        // Write beside the snapshot and swap it in, rather than writing over it. A snapshot
+        // runs to tens of megabytes on a large pair, so writing in place leaves a wide window
+        // in which a crash, a kill or a power cut truncates it — and a truncated snapshot is
+        // worse than no snapshot at all: Load throws on the next run, and clearing it to
+        // recover makes that run a "first run", which can't tell a deletion from a file that
+        // never existed. The rename is atomic on NTFS, so a reader sees either the whole old
+        // snapshot or the whole new one. ActionExecutor.CopyFile guards destinations the same
+        // way, for the same reason.
+        var tempPath = path + Scanner.TempFileSuffix;
+        try
+        {
+            using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(json);
+                writer.Flush();
+                // Get the bytes onto the disk before the rename publishes them: without this,
+                // a power cut can leave the rename durable but the contents behind it not.
+                stream.Flush(flushToDisk: true);
+            }
+
+            SwapIntoPlace(tempPath, path);
+        }
+        finally
+        {
+            // Nothing to remove on the happy path — the rename consumed it.
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
     }
 
     /// <summary>
@@ -70,6 +99,32 @@ public sealed class StateStore
         var path = SnapshotPath(pairName);
         return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : null;
     }
+
+    /// <summary>
+    /// Windows refuses to replace a file another process holds open — an antivirus scanner
+    /// or search indexer passing over the snapshot is enough, and the old write-in-place
+    /// survived that. Give such a holder a moment to let go rather than failing the save over
+    /// it. If it never lets go the exception stands, and the previous snapshot is still there.
+    /// </summary>
+    private static void SwapIntoPlace(string tempPath, string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(tempPath, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (
+                ex is IOException or UnauthorizedAccessException && attempt < SwapAttempts)
+            {
+                Thread.Sleep(SwapRetryDelayMs * attempt * attempt);
+            }
+        }
+    }
+
+    private const int SwapAttempts = 4;
+    private const int SwapRetryDelayMs = 50;
 
     private string SnapshotPath(string pairName) =>
         Path.Combine(_stateDirectory, $"{SanitizeFileName(pairName)}.json");
