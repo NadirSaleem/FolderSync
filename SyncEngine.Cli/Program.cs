@@ -81,7 +81,17 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
 
     var currentLeft = Scanner.Scan(pair.LeftPath, pair);
     var currentRight = Scanner.Scan(pair.RightPath, pair);
-    var snapshot = stateStore.Load(pair.Name);
+    PairSnapshot snapshot;
+    try
+    {
+        snapshot = stateStore.Load(pair.Name);
+    }
+    catch (CorruptSnapshotException ex)
+    {
+        // Say what's wrong and what to do about it, rather than dying with a stack trace.
+        Console.WriteLine(ex.Message);
+        return 1;
+    }
 
     var plan = DiffEngine.BuildPlan(pair, currentLeft, currentRight, snapshot, relPath => ContentsDiffer(pair, relPath));
 

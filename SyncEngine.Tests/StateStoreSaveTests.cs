@@ -127,7 +127,7 @@ public class StateStoreSaveTests : IDisposable
         SafeFileHandle handle, out ByHandleFileInformation info);
 
     [Fact]
-    public void Save_WaitsOutAHolderThatReleasesTheSnapshot()
+    public async Task Save_WaitsOutAHolderThatReleasesTheSnapshot()
     {
         _store.Save("Pair", Snapshot("original.txt"));
         var path = Path.Combine(_stateDir, "Pair.json");
@@ -139,7 +139,7 @@ public class StateStoreSaveTests : IDisposable
         var released = Task.Run(async () => { await Task.Delay(75); holder.Dispose(); });
 
         _store.Save("Pair", Snapshot("replacement.txt"));
-        released.Wait();
+        await released;
 
         Assert.Equal(["replacement.txt"], _store.Load("Pair").Left.Keys.ToArray());
     }

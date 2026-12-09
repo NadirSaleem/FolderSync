@@ -28,7 +28,20 @@ public sealed class StateStore
             return new PairSnapshot();
 
         var json = File.ReadAllText(path);
-        return JsonSerializer.Deserialize<PairSnapshot>(json) ?? new PairSnapshot();
+
+        try
+        {
+            return JsonSerializer.Deserialize<PairSnapshot>(json) ?? new PairSnapshot();
+        }
+        catch (JsonException ex)
+        {
+            // Deliberately not recovered from by returning an empty snapshot. The diff engine
+            // can't tell an empty snapshot from a damaged one, and treating this as empty
+            // would quietly turn the run into a first run — which can't detect deletions, so
+            // a file deleted on one side gets copied back from the other instead of being
+            // removed. Stopping with the path to delete is the honest outcome.
+            throw new CorruptSnapshotException(pairName, path, ex);
+        }
     }
 
     public void Save(string pairName, PairSnapshot snapshot)
@@ -145,4 +158,25 @@ public sealed class PairSnapshot
     public Dictionary<string, FileState> Left { get; set; } = new();
     public Dictionary<string, FileState> Right { get; set; } = new();
     public DateTime LastRunUtc { get; set; }
+}
+
+/// <summary>
+/// A pair's saved state exists but can't be read back. Recovery is a decision for the user,
+/// not something to paper over: deleting the snapshot makes the next run a first run, which
+/// can't detect deletions, so anything deleted on one side since the last run would be
+/// copied back from the other rather than removed.
+/// </summary>
+public sealed class CorruptSnapshotException : Exception
+{
+    public CorruptSnapshotException(string pairName, string snapshotPath, Exception inner)
+        : base($"The saved state for '{pairName}' is damaged and can't be read ({inner.Message}). "
+             + $"Delete '{snapshotPath}' to carry on — the next run is then treated as a first "
+             + "run for this pair, which can't detect files deleted since the last one.", inner)
+    {
+        PairName = pairName;
+        SnapshotPath = snapshotPath;
+    }
+
+    public string PairName { get; }
+    public string SnapshotPath { get; }
 }
