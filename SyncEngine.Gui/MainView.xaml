@@ -182,7 +182,7 @@
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Name" VerticalAlignment="Center" />
                 <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind ViewModel.SelectedPair.Name, Mode=TwoWay}" />
 
-                <!-- Left/right folders, side by side -->
+                <!-- Source/destination folders, side by side -->
                 <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" ColumnSpacing="24">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -190,7 +190,7 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Spacing="6">
-                        <TextBlock Text="Left Folder:" FontWeight="SemiBold" />
+                        <TextBlock Text="Source Folder:" FontWeight="SemiBold" />
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -203,7 +203,7 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Spacing="6">
-                        <TextBlock Text="Right Folder:" FontWeight="SemiBold" />
+                        <TextBlock Text="Destination Folder:" FontWeight="SemiBold" />
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -284,8 +284,8 @@
                                       AutomationProperties.Name="How to settle this conflict"
                                       ToolTipService.ToolTip="Keeping a side means that side's state wins — if it deleted the file, the deletion is what gets copied across.">
                                 <ComboBoxItem Content="Needs you" />
-                                <ComboBoxItem Content="Keep left" />
-                                <ComboBoxItem Content="Keep right" />
+                                <ComboBoxItem Content="Keep source" />
+                                <ComboBoxItem Content="Keep destination" />
                                 <ComboBoxItem Content="Keep newer" />
                             </ComboBox>
                         </Grid>

@@ -122,7 +122,7 @@ public class ActionRowTests : IDisposable
 
     /// <summary>
     /// The combo box binds by position, so these must line up with ConflictResolution's
-    /// declaration order or choosing "Keep left" would silently apply something else.
+    /// declaration order or choosing "Keep source" would silently apply something else.
     /// </summary>
     [Theory]
     [InlineData(0, ConflictResolution.Ask)]

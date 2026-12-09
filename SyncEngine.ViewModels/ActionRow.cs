@@ -78,10 +78,10 @@ public sealed class ActionRow : INotifyPropertyChanged
     /// <summary>Short glyph-friendly label for the action column.</summary>
     public string TypeLabel => Type switch
     {
-        ActionType.CopyLeftToRight => "→ Copy to right",
-        ActionType.CopyRightToLeft => "← Copy to left",
-        ActionType.DeleteOnRight => "✕ Delete on right",
-        ActionType.DeleteOnLeft => "✕ Delete on left",
+        ActionType.CopyLeftToRight => "→ Copy to destination",
+        ActionType.CopyRightToLeft => "← Copy to source",
+        ActionType.DeleteOnRight => "✕ Delete in destination",
+        ActionType.DeleteOnLeft => "✕ Delete in source",
         ActionType.Conflict => "⚠ Conflict",
         _ => Type.ToString()
     };

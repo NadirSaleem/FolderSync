@@ -307,6 +307,13 @@ planned changes (with conflicts visually flagged), and a status line. Preview
 and Run both use the hash-backed conflict check described above, run off the
 UI thread so the window doesn't freeze during a scan.
 
+The GUI labels the two folders **Source Folder** and **Destination Folder**.
+These are the same two sides the CLI calls `--left` and `--right`, and the same
+`LeftPath`/`RightPath` stored in `pairs.json` — only the on-screen wording
+differs. The engine keeps the neutral left/right vocabulary because in **Sync**
+mode neither side is the source; the GUI names them for the common case, where
+one folder is the original and the other is the copy.
+
 The form's **Exclude** box takes one pattern per line, using the same syntax as
 the CLI's `--exclude` (see [Excluding files and folders](#excluding-files-and-folders)),
 and the **Subfolders** tick box is the GUI's equivalent of `--no-recursive`.
