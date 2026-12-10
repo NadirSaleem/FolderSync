@@ -161,6 +161,160 @@ public class FolderPairViewModelTests
         Assert.Contains(@"Z:\Photos", vm.Summary);
     }
 
+    // ---- IsDirty: what decides whether Save is offered -----------------------------------
+
+    [Fact]
+    public void IsDirty_IsFalse_WhenJustLoaded()
+    {
+        Assert.False(NewViewModel().IsDirty);
+    }
+
+    [Theory]
+    [InlineData("Name")]
+    [InlineData("LeftPath")]
+    [InlineData("RightPath")]
+    [InlineData("Mode")]
+    [InlineData("Recursive")]
+    [InlineData("ExcludePatternsText")]
+    public void IsDirty_IsTrue_AfterEditingAnyEditableField(string field)
+    {
+        // Every field the form can edit has to count. One left out means Save stays greyed
+        // out over a real change, and the edit is lost on the next launch.
+        var vm = NewViewModel();
+
+        switch (field)
+        {
+            case "Name": vm.Name = "Pictures"; break;
+            case "LeftPath": vm.LeftPath = "L2"; break;
+            case "RightPath": vm.RightPath = "R2"; break;
+            case "Mode": vm.Mode = SyncMode.Contribute; break;
+            case "Recursive": vm.Recursive = !vm.Recursive; break;
+            case "ExcludePatternsText": vm.ExcludePatternsText = "*.tmp"; break;
+            default: throw new ArgumentOutOfRangeException(nameof(field), field, "unhandled field");
+        }
+
+        Assert.True(vm.IsDirty);
+    }
+
+    [Fact]
+    public void IsDirty_GoesBackToFalse_OnceMarkedSaved()
+    {
+        var vm = NewViewModel();
+        vm.Name = "Pictures";
+
+        vm.MarkSaved();
+
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public void IsDirty_IsTrueAgain_AfterEditingSomethingElseAfterASave()
+    {
+        var vm = NewViewModel();
+        vm.Name = "Pictures";
+        vm.MarkSaved();
+
+        vm.Mode = SyncMode.Echo == vm.Mode ? SyncMode.Sync : SyncMode.Echo;
+
+        Assert.True(vm.IsDirty);
+    }
+
+    [Fact]
+    public void IsDirty_IsFalse_WhenAFieldIsEditedBackToWhatItWas()
+    {
+        // Retyping the original value is not a change, and offering to save it would teach
+        // the user that the highlight means nothing.
+        var vm = NewViewModel();
+
+        vm.LeftPath = "somewhere else";
+        vm.LeftPath = "L";
+
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public void IsDirty_IgnoresBlankLinesInTheExcludeBox()
+    {
+        // The box stores parsed patterns, not raw text, so a trailing newline left behind
+        // while typing is not an edit.
+        var vm = new FolderPairViewModel(new FolderPair
+        {
+            Name = "Photos", LeftPath = "L", RightPath = "R",
+            ExcludePatterns = ["*.tmp", "Thumbs.db"]
+        });
+
+        vm.ExcludePatternsText = "*.tmp\r\nThumbs.db\r\n";
+
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public void IsDirty_IgnoresSelectingThePairForAPreview()
+    {
+        // The list checkbox is not part of the pair's saved configuration.
+        var vm = NewViewModel();
+
+        vm.IsSelected = true;
+
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public void IsDirty_IsNotDrivenBySavedName()
+    {
+        // SavedName is the state-file key, and after a rename clash it is deliberately left
+        // behind while Name goes into pairs.json. Keying the dirty state off it would leave
+        // such a pair looking permanently unsaved, with Save lit and nothing to do.
+        var vm = NewViewModel();
+        vm.Name = "Pictures";
+        vm.MarkSaved();
+
+        vm.SavedName = "Photos";
+
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public void EditingAField_AnnouncesIsDirty()
+    {
+        // The button greys itself out off this notification; without it the state only
+        // refreshes when something else happens to re-evaluate the command.
+        var vm = NewViewModel();
+        var announced = new List<string?>();
+        vm.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
+
+        vm.RightPath = "R2";
+
+        Assert.Contains(nameof(FolderPairViewModel.IsDirty), announced);
+    }
+
+    [Fact]
+    public void MarkSaved_AnnouncesIsDirty()
+    {
+        var vm = NewViewModel();
+        vm.Name = "Pictures";
+        var announced = new List<string?>();
+        vm.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
+
+        vm.MarkSaved();
+
+        Assert.Contains(nameof(FolderPairViewModel.IsDirty), announced);
+    }
+
+    [Fact]
+    public void EditingAPath_AnnouncesTheListSummaryToo()
+    {
+        // Summary is what the pairs list shows under the name; it is derived from both
+        // paths and used to go stale because nothing told the binding it had changed.
+        var vm = NewViewModel();
+        var announced = new List<string?>();
+        vm.PropertyChanged += (_, e) => announced.Add(e.PropertyName);
+
+        vm.LeftPath = "L2";
+
+        Assert.Contains(nameof(FolderPairViewModel.Summary), announced);
+    }
+
     private static FolderPairViewModel NewViewModel() => new(new FolderPair
     {
         Name = "Photos",

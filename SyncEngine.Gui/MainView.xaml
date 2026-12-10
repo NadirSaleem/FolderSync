@@ -166,9 +166,14 @@
             <Grid Grid.Row="0" ColumnSpacing="12" RowSpacing="12"
                   Visibility="{x:Bind ViewModel.SelectedPair, Mode=OneWay, Converter={StaticResource NullToCollapsedConverter}}">
                 <Grid.ColumnDefinitions>
+                    <!-- Label column, then the fields. There was a third, trailing Auto column
+                         whose only job was to hold Save and the Subfolders checkbox; both now
+                         live inside row 4, so it is gone. Worth keeping gone: a child spanning
+                         into a trailing Auto column is measured with unconstrained width, which
+                         collapses any star columns inside it to their content width — row 4 had
+                         its two halves come out 761/264 instead of evenly split. -->
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -180,10 +185,16 @@
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Name" VerticalAlignment="Center" />
-                <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind ViewModel.SelectedPair.Name, Mode=TwoWay}" />
+                <!-- UpdateSourceTrigger=PropertyChanged so Save lights up as the name is typed, not
+                     only once the box loses focus. Safe on a plain string field: the setter
+                     stores what it is given, so the notification pushes back an identical
+                     value and the caret is left alone. The exclude box deliberately keeps the
+                     default trigger — see below. -->
+                <TextBox Grid.Row="0" Grid.Column="1"
+                         Text="{x:Bind ViewModel.SelectedPair.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                 <!-- Source/destination folders, side by side -->
-                <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" ColumnSpacing="24">
+                <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" ColumnSpacing="24">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
@@ -197,7 +208,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <SymbolIcon Grid.Column="0" Symbol="Folder" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Text="{x:Bind ViewModel.SelectedPair.LeftPath, Mode=TwoWay}" />
+                            <TextBox Grid.Column="1" Text="{x:Bind ViewModel.SelectedPair.LeftPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         </Grid>
                         <Button Content="Browse…" Click="BrowseLeft_Click" />
                     </StackPanel>
@@ -210,38 +221,96 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <SymbolIcon Grid.Column="0" Symbol="Folder" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Text="{x:Bind ViewModel.SelectedPair.RightPath, Mode=TwoWay}" />
+                            <TextBox Grid.Column="1" Text="{x:Bind ViewModel.SelectedPair.RightPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         </Grid>
                         <Button Content="Browse…" Click="BrowseRight_Click" />
                     </StackPanel>
                 </Grid>
 
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Mode" VerticalAlignment="Center" />
+                <!-- Sized to the longest mode name, "Contribute", and no wider.
+                     HorizontalAlignment alone will not do it: a WinUI ComboBox sizes itself to
+                     the *selected* item, not the widest one, so it was 88px showing "Echo" and
+                     125px showing "Contribute" — it visibly grew and shrank as the mode
+                     changed. MinWidth holds the floor at the widest of the three so the box
+                     never moves, and because it is a minimum rather than a fixed width a
+                     longer mode name added later still gets the room it needs instead of
+                     being clipped. -->
                 <ComboBox Grid.Row="2" Grid.Column="1"
+                          HorizontalAlignment="Left" MinWidth="125"
                           ItemsSource="{x:Bind SyncModes}"
                           SelectedItem="{x:Bind ViewModel.SelectedPair.Mode, Mode=TwoWay}" />
-                <Button Grid.Row="2" Grid.Column="2" Content="Save" Command="{x:Bind ViewModel.SaveEditsCommand}" />
 
-                <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
+                <TextBlock Grid.Row="3" Grid.Column="1"
                            Text="{x:Bind ViewModel.SelectedPair.Mode, Mode=OneWay, Converter={StaticResource SyncModeDescriptionConverter}}"
                            TextWrapping="Wrap" Opacity="0.75" FontSize="14" />
 
+                <!-- Exclude patterns, Subfolders and Save share one row. The exclude box gets
+                     half the width it used to fill; the space that frees up carries the two
+                     things that had nowhere better to be. Save lives here, at the end of the
+                     last row of editable fields, rather than beside Mode: up there it read as
+                     "save the Mode" and had three more editable things below it. -->
                 <TextBlock Grid.Row="4" Grid.Column="0" Text="Exclude" VerticalAlignment="Top" Margin="0,6,0,0" />
-                <StackPanel Grid.Row="4" Grid.Column="1" Spacing="4">
-                    <TextBox Text="{x:Bind ViewModel.SelectedPair.ExcludePatternsText, Mode=TwoWay}"
-                             AcceptsReturn="True" TextWrapping="NoWrap" Height="72"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             PlaceholderText="One pattern per line"
-                             AutomationProperties.Name="Exclude patterns"
-                             ToolTipService.ToolTip="One pattern per line. A name on its own (*.tmp, Thumbs.db, node_modules) matches files and folders anywhere in the tree; a pattern with a slash (bin\Debug) is anchored at the top of the folder." />
-                    <TextBlock Text="Names match at any depth; use a slash to anchor to the top folder."
-                               Opacity="0.6" FontSize="12" TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Grid.Row="4" Grid.Column="2" Content="Subfolders" VerticalAlignment="Top"
-                          IsChecked="{x:Bind ViewModel.SelectedPair.Recursive, Mode=TwoWay}"
-                          ToolTipService.ToolTip="Unchecked scans only the files directly in the folder, ignoring everything in subfolders." />
+                <Grid Grid.Row="4" Grid.Column="1" ColumnSpacing="12">
+                    <!-- Two equal halves, so the exclude box keeps taking half the field area
+                         however the window is resized rather than being pinned to a width that
+                         is wrong at every size but one. Subfolders and Save pack to the left of
+                         the second half, which is what keeps Save beside the checkbox instead
+                         of flung out to the window edge.
 
-                <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="8">
+                         Squeeze the window narrow enough and the two halves stop being equal:
+                         star columns divide slack, and once the form is only as wide as its
+                         content there is none left to divide, so each column falls back to
+                         what its own content wants. The exclude box wins that fight, which is
+                         the right way round — it is the only thing in the row that benefits
+                         from more room. -->
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Spacing="4">
+                        <!-- Deliberately on the default (focus-loss) trigger, unlike the name
+                             and path boxes. This one's setter normalises what it is given —
+                             blank lines are dropped — so updating per keystroke would let it
+                             rewrite the box mid-sentence and move the caret: pressing Enter
+                             twice would have the empty line taken away as it was typed. Save
+                             therefore lights up for an exclude edit when the box loses focus. -->
+                        <TextBox Text="{x:Bind ViewModel.SelectedPair.ExcludePatternsText, Mode=TwoWay}"
+                                 AcceptsReturn="True" TextWrapping="NoWrap" Height="72"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 PlaceholderText="One pattern per line"
+                                 AutomationProperties.Name="Exclude patterns"
+                                 ToolTipService.ToolTip="One pattern per line. A name on its own (*.tmp, Thumbs.db, node_modules) matches files and folders anywhere in the tree; a pattern with a slash (bin\Debug) is anchored at the top of the folder." />
+                        <TextBlock Text="Names match at any depth; use a slash to anchor to the top folder."
+                                   Opacity="0.6" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Height matches the exclude box so both line up with its top edge
+                         rather than with the hint line underneath it. -->
+                    <Grid Grid.Column="1" Height="72" VerticalAlignment="Top" ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <CheckBox Grid.Column="0" Content="Subfolders" VerticalAlignment="Center"
+                                  IsChecked="{x:Bind ViewModel.SelectedPair.Recursive, Mode=TwoWay}"
+                                  ToolTipService.ToolTip="Unchecked scans only the files directly in the folder, ignoring everything in subfolders." />
+
+                        <!-- AccentButtonStyle does both states on its own: WinUI greys an
+                             accent button out when its command reports CanExecute false, so
+                             Save looks like the disabled Cancel button until there is an edit
+                             to save, then goes accent. No style switching, no converter. -->
+                        <Button Grid.Column="1" Content="Save"
+                                Height="72" MinWidth="120" FontSize="16"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Command="{x:Bind ViewModel.SaveEditsCommand}"
+                                ToolTipService.ToolTip="Write this pair's name, folders, mode and excludes to pairs.json. Greyed out when nothing has changed." />
+                    </Grid>
+                </Grid>
+
+                <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE823;" FontSize="14" Opacity="0.75" VerticalAlignment="Center" />
                     <TextBlock Text="{x:Bind ViewModel.SelectedPair.LastRunText, Mode=OneWay}"
                                Opacity="0.75" FontSize="14" VerticalAlignment="Center" />
