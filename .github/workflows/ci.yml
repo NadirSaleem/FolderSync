@@ -67,7 +67,7 @@ jobs:
           Write-Host "::notice::$total tests ran"
 
           # A floor, not the exact count: raise it when the suite grows substantially.
-          $expected = 130
+          $expected = 180
           if ($total -lt $expected) {
             Write-Error "Only $total tests ran, expected at least $expected. Tests that skip themselves on an unsuitable machine may be silently opting out."
             exit 1

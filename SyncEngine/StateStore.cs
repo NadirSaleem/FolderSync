@@ -103,6 +103,26 @@ public sealed class StateStore
     }
 
     /// <summary>
+    /// Discards a pair's saved state. Call this when a pair is deleted, not merely renamed —
+    /// a snapshot runs to tens of megabytes on a large pair, and without this it stays on
+    /// disk forever under a name nothing refers to any more.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately not a sweep of "every snapshot with no matching pair". A pair missing
+    /// from pairs.json is not proof it was deleted: a hand-edited or half-written pairs.json,
+    /// or a profile restored without it, would all look identical to a deletion and would
+    /// take the sync history with them. Losing a snapshot makes the next run a first run,
+    /// which cannot tell a deletion from a file that never existed — so this only ever runs
+    /// off an explicit "remove this pair".
+    /// </remarks>
+    public void Delete(string pairName)
+    {
+        var path = SnapshotPath(pairName);
+        if (File.Exists(path))
+            File.Delete(path);
+    }
+
+    /// <summary>
     /// When the pair was last run, or null if it never has been. Uses the snapshot file's
     /// write time (it's only written at the end of a run) so we don't have to deserialize
     /// what can be a multi-megabyte file just to read one timestamp.

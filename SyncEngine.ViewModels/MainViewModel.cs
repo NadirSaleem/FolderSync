@@ -151,9 +151,36 @@ public sealed class MainViewModel : ObservableObject
         if (SelectedPair is null)
             return;
 
+        // The name the snapshot is filed under, which is not necessarily what's in the
+        // textbox: Name carries unsaved edits, SavedName is what StateStore knows.
+        var stateKey = SelectedPair.SavedName;
+
         Pairs.Remove(SelectedPair);
         SelectedPair = null;
+
+        // pairs.json first. If writing it fails, the pair is still configured as far as the
+        // next launch is concerned, and throwing away its history would leave it configured
+        // but historyless — the next run becomes a first run and can't detect deletions.
         SavePairs();
+
+        // A snapshot reaches tens of megabytes on a large pair, so leaving it behind is how
+        // the state folder grows without bound. Only delete it if no pair still claims that
+        // name: two pairs can share a SavedName when a rename clashed, and taking the
+        // survivor's history with the one being removed would be worse than wasting the disk.
+        if (!Pairs.Any(p => string.Equals(p.SavedName, stateKey, StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                _stateStore.Delete(stateKey);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The pair is gone either way; this only wastes disk, so say so and move on
+                // rather than failing a removal that has already happened.
+                StatusText = $"Removed the pair, but couldn't delete its sync history: {ex.Message}";
+            }
+        }
+
         await Task.CompletedTask;
     }
 

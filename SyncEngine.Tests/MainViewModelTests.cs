@@ -219,7 +219,113 @@ public class MainViewModelTests : IDisposable
         Assert.Equal("left wins", File.ReadAllText(Path.Combine(pair.RightPath, "both.txt")));
     }
 
+    [Fact]
+    public async Task RemovePair_DiscardsItsSyncHistory()
+    {
+        // Snapshots reach tens of megabytes on a large pair, and nothing else ever deletes
+        // one: every pair removed before this existed left its history behind forever.
+        var pair = PairOnDisk("Temp", SyncMode.Echo);
+        File.WriteAllText(Path.Combine(pair.LeftPath, "junk.bin"), "scratch");
+        WritePairs(pair);
+
+        var vm = NewViewModel();
+        vm.Pairs[0].IsSelected = true;
+        await vm.PreviewCommand.ExecuteAsync();
+        await vm.RunCommand.ExecuteAsync();
+        Assert.NotNull(_stateStore.GetLastRunUtc("Temp"));
+
+        vm.SelectedPair = vm.Pairs[0];
+        await vm.RemovePairCommand.ExecuteAsync();
+
+        Assert.Empty(vm.Pairs);
+        Assert.Null(_stateStore.GetLastRunUtc("Temp"));
+    }
+
+    [Fact]
+    public async Task RemovePair_LeavesTheOtherPairsHistoryAlone()
+    {
+        var keep = PairOnDisk("Keep", SyncMode.Echo);
+        var drop = PairOnDisk("Drop", SyncMode.Echo);
+        WritePairs(keep, drop);
+        _stateStore.Save("Keep", SnapshotOf("keep.txt"));
+        _stateStore.Save("Drop", SnapshotOf("drop.txt"));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs.Single(p => p.Name == "Drop");
+        await vm.RemovePairCommand.ExecuteAsync();
+
+        Assert.Null(_stateStore.GetLastRunUtc("Drop"));
+        Assert.Contains("keep.txt", _stateStore.Load("Keep").Left.Keys);
+    }
+
+    [Fact]
+    public async Task RemovePair_NeverRun_RemovesItWithoutComplaining()
+    {
+        WritePairs(PairOnDisk("Fresh", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs[0];
+        await vm.RemovePairCommand.ExecuteAsync();
+
+        Assert.Empty(vm.Pairs);
+        Assert.DoesNotContain("couldn't", vm.StatusText);
+    }
+
+    [Fact]
+    public async Task RemovePair_KeepsHistoryASecondPairOfTheSameNameIsStillUsing()
+    {
+        // Two pairs really can end up sharing a name, and therefore a snapshot. Rename one
+        // pair to match another: the rename is refused so it keeps its old SavedName, but
+        // pairs.json is written from Name, so the file now holds two pairs called the same
+        // thing. On the next launch both load with that name and both read the same snapshot.
+        // Removing one of them must not take the other's history with it.
+        var first = PairOnDisk("Shared", SyncMode.Echo);
+        var second = new FolderPair
+        {
+            Name = "Shared",
+            LeftPath = Path.Combine(_root, "second", "L"),
+            RightPath = Path.Combine(_root, "second", "R"),
+            Mode = SyncMode.Echo
+        };
+        Directory.CreateDirectory(second.LeftPath);
+        Directory.CreateDirectory(second.RightPath);
+        WritePairs(first, second);
+        _stateStore.Save("Shared", SnapshotOf("shared.txt"));
+
+        var vm = NewViewModel();
+        Assert.Equal(2, vm.Pairs.Count(p => p.SavedName == "Shared"));
+
+        vm.SelectedPair = vm.Pairs[0];
+        await vm.RemovePairCommand.ExecuteAsync();
+
+        Assert.Single(vm.Pairs);
+        Assert.Contains("shared.txt", _stateStore.Load("Shared").Left.Keys);
+    }
+
+    [Fact]
+    public async Task RemovePair_UsesTheSavedName_NotAnUnsavedEdit()
+    {
+        // Typing a new name without saving must not make the removal look for a snapshot
+        // under a name that was never written — that would leave the real one behind.
+        WritePairs(PairOnDisk("Filed", SyncMode.Echo));
+        _stateStore.Save("Filed", SnapshotOf("a.txt"));
+
+        var vm = NewViewModel();
+        vm.Pairs[0].Name = "Renamed but not saved";
+        vm.SelectedPair = vm.Pairs[0];
+        await vm.RemovePairCommand.ExecuteAsync();
+
+        Assert.Null(_stateStore.GetLastRunUtc("Filed"));
+    }
+
     // ---- helpers ------------------------------------------------------------------------
+
+    private static PairSnapshot SnapshotOf(string file) => new()
+    {
+        Left = { [file] = new FileState { RelativePath = file, SizeBytes = 1, LastWriteTimeUtc = DateTime.UtcNow } },
+        LastRunUtc = DateTime.UtcNow
+    };
+
 
     private MainViewModel NewViewModel() =>
         new(new ImmediateUiDispatcher(), _pairsFile, _stateStore);
