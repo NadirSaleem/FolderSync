@@ -2,19 +2,19 @@
 
   <!-- The view models, deliberately free of WinUI so they can be tested.
 
-       SyncEngine.Gui targets net8.0-windows10.0.19041.0 and pulls in the Windows App SDK,
+       SyncEngine.Gui targets net10.0-windows10.0.26100.0 and pulls in the Windows App SDK,
        which a plain test project cannot reference: that is why MainViewModel, ActionRow and
        FolderPairViewModel went untested for so long, even though almost nothing in them is
        about the UI. The coupling turned out to be two lines (a Visibility property and
-       DispatcherQueue.GetForCurrentThread), so the logic moved here to net8.0 and the GUI
-       keeps only what genuinely needs WinUI: the IUiDispatcher implementation and the
+       DispatcherQueue.GetForCurrentThread), so the logic moved here to plain net10.0 and the
+       GUI keeps only what genuinely needs WinUI: the IUiDispatcher implementation and the
        converter that turns a bool into a Visibility.
 
        Keep this project free of Microsoft.UI.* and Windows.*. If a view model needs
        something from the UI, put an interface here and implement it in the GUI. -->
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>FolderSync.Gui</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
