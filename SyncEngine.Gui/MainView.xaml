@@ -193,36 +193,42 @@
                 <TextBox Grid.Row="0" Grid.Column="1"
                          Text="{x:Bind ViewModel.SelectedPair.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                <!-- Source/destination folders, side by side -->
-                <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" ColumnSpacing="24">
+                <!-- Source/destination folders, side by side.
+
+                     In the fields column, not spanning the label column as well. Every other
+                     row puts its label in column 0 and its input in column 1; this row used
+                     to start at column 0 and then spend the label gutter on a folder icon, so
+                     the source path box sat 31px to the left of the Name box, the Mode
+                     drop-down and the exclude box. Close enough to look like a mistake rather
+                     than a choice.
+
+                     The folder icon moved up beside the heading to make that work: with
+                     nothing to the left of the path box, it starts exactly where the fields
+                     column starts. The icon reads as labelling the section rather than the
+                     one input, which is what it was doing anyway. -->
+                <Grid Grid.Row="1" Grid.Column="1" ColumnSpacing="24">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Spacing="6">
-                        <TextBlock Text="Source Folder:" FontWeight="SemiBold" />
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <SymbolIcon Grid.Column="0" Symbol="Folder" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Text="{x:Bind ViewModel.SelectedPair.LeftPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Folder" VerticalAlignment="Center" />
+                            <TextBlock Text="Source Folder:" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBox Text="{x:Bind ViewModel.SelectedPair.LeftPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Source folder" />
                         <Button Content="Browse…" Click="BrowseLeft_Click" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Spacing="6">
-                        <TextBlock Text="Destination Folder:" FontWeight="SemiBold" />
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <SymbolIcon Grid.Column="0" Symbol="Folder" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Text="{x:Bind ViewModel.SelectedPair.RightPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Folder" VerticalAlignment="Center" />
+                            <TextBlock Text="Destination Folder:" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBox Text="{x:Bind ViewModel.SelectedPair.RightPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Destination folder" />
                         <Button Content="Browse…" Click="BrowseRight_Click" />
                     </StackPanel>
                 </Grid>
