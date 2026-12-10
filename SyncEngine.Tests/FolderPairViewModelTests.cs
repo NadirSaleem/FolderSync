@@ -8,8 +8,8 @@ namespace FolderSync.Engine.Tests;
 /// The first tests for <c>FolderPairViewModel</c>. The README named this one specifically as a
 /// gap: saving rewrites *every* pair through <see cref="FolderPairViewModel.ToFolderPair"/>, so
 /// anything this wrapper fails to carry is erased from pairs.json on the next save — silently,
-/// and for pairs the user never touched. Excludes and the recursive flag are the fields most
-/// easily dropped, because neither is visible on the main list.
+/// and for pairs the user never touched. Excludes are the field most easily dropped, because
+/// they are not visible on the main list.
 /// </summary>
 public class FolderPairViewModelTests
 {
@@ -22,8 +22,7 @@ public class FolderPairViewModelTests
             LeftPath = @"D:\Photos",
             RightPath = @"Z:\Photos",
             Mode = SyncMode.Contribute,
-            ExcludePatterns = ["*.tmp", "Thumbs.db", "node_modules"],
-            Recursive = false
+            ExcludePatterns = ["*.tmp", "Thumbs.db", "node_modules"]
         };
 
         var round = new FolderPairViewModel(original).ToFolderPair();
@@ -33,7 +32,6 @@ public class FolderPairViewModelTests
         Assert.Equal(original.RightPath, round.RightPath);
         Assert.Equal(original.Mode, round.Mode);
         Assert.Equal(original.ExcludePatterns, round.ExcludePatterns);
-        Assert.Equal(original.Recursive, round.Recursive);
     }
 
     /// <summary>
@@ -114,11 +112,11 @@ public class FolderPairViewModelTests
 
         vm.Name = "Renamed";
         vm.IsSelected = true;
-        vm.Recursive = false;
+        vm.Mode = SyncMode.Contribute;
 
         Assert.Contains(nameof(FolderPairViewModel.Name), changed);
         Assert.Contains(nameof(FolderPairViewModel.IsSelected), changed);
-        Assert.Contains(nameof(FolderPairViewModel.Recursive), changed);
+        Assert.Contains(nameof(FolderPairViewModel.Mode), changed);
     }
 
     [Fact]
@@ -174,7 +172,6 @@ public class FolderPairViewModelTests
     [InlineData("LeftPath")]
     [InlineData("RightPath")]
     [InlineData("Mode")]
-    [InlineData("Recursive")]
     [InlineData("ExcludePatternsText")]
     public void IsDirty_IsTrue_AfterEditingAnyEditableField(string field)
     {
@@ -188,7 +185,6 @@ public class FolderPairViewModelTests
             case "LeftPath": vm.LeftPath = "L2"; break;
             case "RightPath": vm.RightPath = "R2"; break;
             case "Mode": vm.Mode = SyncMode.Contribute; break;
-            case "Recursive": vm.Recursive = !vm.Recursive; break;
             case "ExcludePatternsText": vm.ExcludePatternsText = "*.tmp"; break;
             default: throw new ArgumentOutOfRangeException(nameof(field), field, "unhandled field");
         }

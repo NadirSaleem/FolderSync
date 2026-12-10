@@ -15,7 +15,6 @@ public sealed class FolderPairViewModel : ObservableObject
     private bool _isSelected;
     private DateTime? _lastRunUtc;
     private readonly List<string> _excludePatterns;
-    private bool _recursive;
 
     // What this pair looked like when pairs.json was last written. Deliberately separate from
     // SavedName, which is the *state-file* key and is allowed to differ from Name after a
@@ -24,7 +23,6 @@ public sealed class FolderPairViewModel : ObservableObject
     private string _cleanLeftPath;
     private string _cleanRightPath;
     private SyncMode _cleanMode;
-    private bool _cleanRecursive;
     private string[] _cleanExcludePatterns;
 
     public FolderPairViewModel(FolderPair pair)
@@ -35,14 +33,12 @@ public sealed class FolderPairViewModel : ObservableObject
         _rightPath = pair.RightPath;
         _mode = pair.Mode;
         _excludePatterns = new List<string>(pair.ExcludePatterns);
-        _recursive = pair.Recursive;
 
         // Loaded from pairs.json, so it starts clean.
         _cleanName = _name;
         _cleanLeftPath = _leftPath;
         _cleanRightPath = _rightPath;
         _cleanMode = _mode;
-        _cleanRecursive = _recursive;
         _cleanExcludePatterns = _excludePatterns.ToArray();
     }
 
@@ -56,7 +52,6 @@ public sealed class FolderPairViewModel : ObservableObject
         !string.Equals(_leftPath, _cleanLeftPath, StringComparison.Ordinal) ||
         !string.Equals(_rightPath, _cleanRightPath, StringComparison.Ordinal) ||
         _mode != _cleanMode ||
-        _recursive != _cleanRecursive ||
         !_excludePatterns.SequenceEqual(_cleanExcludePatterns, StringComparer.Ordinal);
 
     /// <summary>
@@ -70,7 +65,6 @@ public sealed class FolderPairViewModel : ObservableObject
         _cleanLeftPath = _leftPath;
         _cleanRightPath = _rightPath;
         _cleanMode = _mode;
-        _cleanRecursive = _recursive;
         _cleanExcludePatterns = _excludePatterns.ToArray();
         OnPropertyChanged(nameof(IsDirty));
     }
@@ -190,13 +184,6 @@ public sealed class FolderPairViewModel : ObservableObject
         }
     }
 
-    /// <summary>Whether subfolders are scanned. False means the top folder only.</summary>
-    public bool Recursive
-    {
-        get => _recursive;
-        set => SetEditableField(ref _recursive, value, nameof(Recursive));
-    }
-
     private static List<string> ParsePatterns(string? text) =>
         (text ?? string.Empty)
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -208,7 +195,6 @@ public sealed class FolderPairViewModel : ObservableObject
         LeftPath = LeftPath,
         RightPath = RightPath,
         Mode = Mode,
-        ExcludePatterns = new List<string>(_excludePatterns),
-        Recursive = _recursive
+        ExcludePatterns = new List<string>(_excludePatterns)
     };
 }

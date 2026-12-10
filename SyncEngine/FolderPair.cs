@@ -18,9 +18,4 @@ public sealed class FolderPair
     /// Glob-style patterns (e.g. "*.tmp", "Thumbs.db") to exclude from sync.
     /// </summary>
     public List<string> ExcludePatterns { get; init; } = new();
-
-    /// <summary>
-    /// If true, subfolders are included. Defaults to true.
-    /// </summary>
-    public bool Recursive { get; init; } = true;
 }

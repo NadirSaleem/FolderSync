@@ -290,11 +290,6 @@
                                  ToolTipService.ToolTip="One pattern per line. A name on its own (*.tmp, Thumbs.db, node_modules) matches files and folders anywhere in the tree; a pattern with a slash (bin\Debug) is anchored at the top of the folder." />
                         <TextBlock Text="Names match at any depth; use a slash to anchor to the top folder."
                                    Opacity="0.6" FontSize="12" TextWrapping="Wrap" />
-                        <!-- Under the exclude box rather than beside it. It belongs with what
-                             gets scanned, which is what the box above it is about. -->
-                        <CheckBox Content="Subfolders" Margin="0,8,0,0"
-                                  IsChecked="{x:Bind ViewModel.SelectedPair.Recursive, Mode=TwoWay}"
-                                  ToolTipService.ToolTip="Unchecked scans only the files directly in the folder, ignoring everything in subfolders." />
                     </StackPanel>
 
                     <!-- Left-aligned in the second half, so its left edge is the destination

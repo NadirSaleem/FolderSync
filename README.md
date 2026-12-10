@@ -239,9 +239,6 @@ A trailing `\` or `\*` means the same as the bare name, and forward slashes work
 interchangeably with backslashes. Quote any pattern containing `*` so the shell
 passes it through unchanged.
 
-`--no-recursive` on `add` (or unticking **Subfolders** in the GUI) limits a pair
-to the files directly in the folder, ignoring subfolders entirely.
-
 An excluded folder is skipped rather than walked, so its contents cost nothing
 at all to ignore — excluding a `node_modules` of 5,000 files took a scan of that
 tree from 89 ms to 1.6 ms in testing. A folder that can't be read still fails the
@@ -331,8 +328,7 @@ one folder is the original and the other is the copy.
 
 The form's **Exclude** box takes one pattern per line, using the same syntax as
 the CLI's `--exclude` (see [Excluding files and folders](#excluding-files-and-folders)),
-and the **Subfolders** tick box is the GUI's equivalent of `--no-recursive`.
-Both are saved with the rest of the pair when you click Save.
+It is saved with the rest of the pair when you click Save.
 
 The gear button beside the pairs list opens **Settings → Appearance**, which
 switches the window between four colour themes — Blue (the default), Purple,
@@ -354,9 +350,7 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
 - **GUI polish** — no run history. `ActionExecutor` collects the *text* of each
   per-file error and `MainViewModel` then reduces it to a count in the status line,
   so the reason a file failed is gathered and thrown away.
-- **Editing pairs from the CLI** — there's no `remove` or `rename`, and no way to
-  change a pair's recursive flag after `add`, since `FolderPair.Recursive` is
-  init-only and would need the pair replaced rather than mutated. Exclude patterns
+- **Editing pairs from the CLI** — there is no `remove` or `rename`. Exclude patterns
   are the exception: see `sync exclude`.
 - **Real-time mode** — a `FileSystemWatcher`-based mode that debounces changes and
   triggers a mini-sync, as an alternative to scheduled/manual runs.

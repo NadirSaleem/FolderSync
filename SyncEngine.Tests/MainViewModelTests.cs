@@ -318,6 +318,36 @@ public class MainViewModelTests : IDisposable
         Assert.Null(_stateStore.GetLastRunUtc("Filed"));
     }
 
+    [Fact]
+    public void APairsFileFromAnOlderVersion_StillLoads()
+    {
+        // Every pairs.json written before the subfolders option was removed carries a
+        // "Recursive" property that no longer maps to anything. System.Text.Json ignores
+        // members it does not know by default, so these files keep working and quietly lose
+        // the property on the next save — but "by default" is a setting somebody could
+        // change, and the cost of being wrong is that nobody's pairs load at all.
+        File.WriteAllText(_pairsFile, """
+            [
+              {
+                "Name": "Music",
+                "LeftPath": "D:\\Music",
+                "RightPath": "Z:\\Music",
+                "Mode": 0,
+                "ExcludePatterns": [ "Thumbs.db" ],
+                "Recursive": true
+              }
+            ]
+            """);
+
+        var vm = NewViewModel();
+
+        var pair = Assert.Single(vm.Pairs);
+        Assert.Equal("Music", pair.Name);
+        Assert.Equal(@"D:\Music", pair.LeftPath);
+        Assert.Equal(SyncMode.Echo, pair.Mode);
+        Assert.Equal(["Thumbs.db"], pair.ExcludePatterns);
+    }
+
     // ---- Save is only offered when there is something to save ----------------------------
 
     [Fact]
