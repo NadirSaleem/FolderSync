@@ -7,7 +7,7 @@ using FolderSync.Engine;
 //   sync run <pairName> [--resolve left|right|newer]
 //                                                 - apply changes, optionally settling conflicts
 //   sync add <name> <leftPath> <rightPath> <mode> - add a pair to pairs.json (Echo|Sync|Contribute),
-//                                                   optionally --exclude <pattern> / --no-recursive
+//                                                   optionally --exclude <pattern>
 //   sync exclude <pairName> ...                   - show or change a pair's exclude patterns
 //
 // Pairs are stored in pairs.json under %LocalAppData%\FolderSync, shared with the GUI.
@@ -246,8 +246,6 @@ void ListPairs(List<FolderPair> pairList)
         var notes = new List<string>();
         if (p.ExcludePatterns.Count > 0)
             notes.Add($"excluding {string.Join(", ", p.ExcludePatterns)}");
-        if (!p.Recursive)
-            notes.Add("top folder only");
 
         if (notes.Count > 0)
             Console.WriteLine($"{"",-20} {string.Join("; ", notes)}");
@@ -256,7 +254,7 @@ void ListPairs(List<FolderPair> pairList)
 
 /// <summary>
 /// Parses 'sync add': four positional values in order, plus any number of --exclude
-/// patterns and an optional --no-recursive, which may appear anywhere after the verb.
+/// patterns, which may appear anywhere after the verb.
 /// </summary>
 bool TryParseAdd(string[] arguments, out FolderPair pair, out string error)
 {
@@ -265,7 +263,6 @@ bool TryParseAdd(string[] arguments, out FolderPair pair, out string error)
 
     var positional = new List<string>();
     var excludes = new List<string>();
-    var recursive = true;
 
     for (var i = 1; i < arguments.Length; i++)
     {
@@ -278,10 +275,6 @@ bool TryParseAdd(string[] arguments, out FolderPair pair, out string error)
                     return false;
                 }
                 excludes.Add(arguments[++i]);
-                break;
-
-            case "--no-recursive":
-                recursive = false;
                 break;
 
             default:
@@ -298,7 +291,7 @@ bool TryParseAdd(string[] arguments, out FolderPair pair, out string error)
     if (positional.Count != 4)
     {
         error = "Usage: sync add <name> <leftPath> <rightPath> <Echo|Sync|Contribute> "
-              + "[--exclude <pattern>]... [--no-recursive]";
+              + "[--exclude <pattern>]...";
         return false;
     }
 
@@ -314,8 +307,7 @@ bool TryParseAdd(string[] arguments, out FolderPair pair, out string error)
         LeftPath = positional[1],
         RightPath = positional[2],
         Mode = parsedMode,
-        ExcludePatterns = excludes,
-        Recursive = recursive
+        ExcludePatterns = excludes
     };
     return true;
 }
@@ -439,7 +431,7 @@ void PrintUsage()
         Usage:
           sync list
           sync add <name> <leftPath> <rightPath> <Echo|Sync|Contribute>
-                   [--exclude <pattern>]... [--no-recursive]
+                   [--exclude <pattern>]...
           sync exclude <pairName> [--add <pattern>] [--remove <pattern>] [--clear]
           sync preview <pairName> [--resolve left|right|newer]
           sync run <pairName> [--resolve left|right|newer]

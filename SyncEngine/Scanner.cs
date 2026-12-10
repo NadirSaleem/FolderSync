@@ -166,7 +166,11 @@ public static class Scanner
         // matters more than it looks — see the remarks above.
         var options = new EnumerationOptions
         {
-            RecurseSubdirectories = pair.Recursive,
+            // Always. A pair used to be able to opt out of subfolders, which made a
+            // folder-sync tool that syncs one folder and ignores everything inside it —
+            // and the only way to turn it back on was the GUI checkbox, so a pair created
+            // that way from the CLI could silently sync a fraction of its files.
+            RecurseSubdirectories = true,
             AttributesToSkip = 0,
             IgnoreInaccessible = false,
             MatchType = MatchType.Win32

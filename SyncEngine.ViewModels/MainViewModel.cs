@@ -60,7 +60,10 @@ public sealed class MainViewModel : ObservableObject
         CancelCommand = new RelayCommand(CancelAsync, () => _operationCts is { IsCancellationRequested: false });
         AddPairCommand = new RelayCommand(AddPairAsync);
         RemovePairCommand = new RelayCommand(RemovePairAsync, () => SelectedPair is not null);
-        SaveEditsCommand = new RelayCommand(SaveEditsAsync, () => SelectedPair is not null);
+        // Only offered when there is something to save. The button is styled as the accent
+        // one, and WinUI greys an accent button out when its command says no — so this is
+        // also what makes Save look like Cancel until an edit is actually pending.
+        SaveEditsCommand = new RelayCommand(SaveEditsAsync, () => SelectedPair?.IsDirty == true);
     }
 
     private void OnPairsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -81,6 +84,14 @@ public sealed class MainViewModel : ObservableObject
 
     private void OnPairPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Typing in the form changes whether Save has anything to do. Nothing else about the
+        // window depends on it, so this is deliberately not the full RaiseCanExecuteChanged.
+        if (e.PropertyName == nameof(FolderPairViewModel.IsDirty))
+        {
+            SaveEditsCommand.RaiseCanExecuteChanged();
+            return;
+        }
+
         if (e.PropertyName != nameof(FolderPairViewModel.IsSelected))
             return;
 
@@ -464,6 +475,13 @@ public sealed class MainViewModel : ObservableObject
         var pairs = Pairs.Select(vm => vm.ToFolderPair()).ToList();
         var json = JsonSerializer.Serialize(pairs, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(_pairsFilePath, json);
+
+        // Every pair is rewritten on every save, so every pair is now clean. Marked here
+        // rather than in SaveEditsAsync so that Add and Remove — which also write the file —
+        // cannot leave a pair looking unsaved when it isn't. Strictly after the write: if it
+        // throws, the edits really are still unsaved and Save must stay lit.
+        foreach (var vm in Pairs)
+            vm.MarkSaved();
 
         var stranded = new List<string>();
         foreach (var vm in Pairs.Where(vm => vm.Name != vm.SavedName))

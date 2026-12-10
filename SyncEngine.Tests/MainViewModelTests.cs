@@ -318,6 +318,171 @@ public class MainViewModelTests : IDisposable
         Assert.Null(_stateStore.GetLastRunUtc("Filed"));
     }
 
+    [Fact]
+    public void APairsFileFromAnOlderVersion_StillLoads()
+    {
+        // Every pairs.json written before the subfolders option was removed carries a
+        // "Recursive" property that no longer maps to anything. System.Text.Json ignores
+        // members it does not know by default, so these files keep working and quietly lose
+        // the property on the next save — but "by default" is a setting somebody could
+        // change, and the cost of being wrong is that nobody's pairs load at all.
+        File.WriteAllText(_pairsFile, """
+            [
+              {
+                "Name": "Music",
+                "LeftPath": "D:\\Music",
+                "RightPath": "Z:\\Music",
+                "Mode": 0,
+                "ExcludePatterns": [ "Thumbs.db" ],
+                "Recursive": true
+              }
+            ]
+            """);
+
+        var vm = NewViewModel();
+
+        var pair = Assert.Single(vm.Pairs);
+        Assert.Equal("Music", pair.Name);
+        Assert.Equal(@"D:\Music", pair.LeftPath);
+        Assert.Equal(SyncMode.Echo, pair.Mode);
+        Assert.Equal(["Thumbs.db"], pair.ExcludePatterns);
+    }
+
+    // ---- Save is only offered when there is something to save ----------------------------
+
+    [Fact]
+    public void Save_IsUnavailable_WithNoPairOpen()
+    {
+        WritePairs(PairOnDisk("Photos", SyncMode.Echo));
+
+        var vm = NewViewModel();
+
+        Assert.Null(vm.SelectedPair);
+        Assert.False(vm.SaveEditsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Save_IsUnavailable_OnAFreshlyOpenedPair()
+    {
+        // Opening a pair is not editing it. Save used to be enabled here, which meant the
+        // button looked identical whether or not anything was pending.
+        WritePairs(PairOnDisk("Photos", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs[0];
+
+        Assert.False(vm.SaveEditsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Save_BecomesAvailable_AsSoonAsAFieldChanges()
+    {
+        WritePairs(PairOnDisk("Photos", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs[0];
+        vm.SelectedPair.Mode = SyncMode.Contribute;
+
+        Assert.True(vm.SaveEditsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Save_AnnouncesItselfWhenAFieldChanges()
+    {
+        // The button only re-reads CanExecute when the command raises the event, so without
+        // this the highlight would not appear until something else poked the commands.
+        WritePairs(PairOnDisk("Photos", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs[0];
+        var raised = 0;
+        vm.SaveEditsCommand.CanExecuteChanged += (_, _) => raised++;
+
+        vm.SelectedPair.Name = "Pictures";
+
+        Assert.True(raised > 0, "SaveEditsCommand never re-raised CanExecuteChanged");
+    }
+
+    [Fact]
+    public async Task Save_GoesUnavailableAgain_OnceTheEditsAreWritten()
+    {
+        WritePairs(PairOnDisk("Photos", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs[0];
+        vm.SelectedPair.Mode = SyncMode.Contribute;
+        await vm.SaveEditsCommand.ExecuteAsync();
+
+        Assert.False(vm.SaveEditsCommand.CanExecute(null));
+        Assert.Equal("Saved.", vm.StatusText);
+    }
+
+    [Fact]
+    public async Task Save_WritesTheEditToDisk()
+    {
+        WritePairs(PairOnDisk("Photos", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs[0];
+        vm.SelectedPair.Mode = SyncMode.Contribute;
+        await vm.SaveEditsCommand.ExecuteAsync();
+
+        var onDisk = JsonSerializer.Deserialize<List<FolderPair>>(File.ReadAllText(_pairsFile))!;
+        Assert.Equal(SyncMode.Contribute, Assert.Single(onDisk).Mode);
+    }
+
+    [Fact]
+    public async Task AddingAPair_LeavesNothingLookingUnsaved()
+    {
+        // Add writes pairs.json itself, so the new pair is already saved. If it looked dirty
+        // the highlight would be on from the moment a pair was created.
+        var vm = NewViewModel();
+        await vm.AddPairCommand.ExecuteAsync();
+
+        Assert.False(vm.SelectedPair!.IsDirty);
+        Assert.False(vm.SaveEditsCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RemovingAPair_LeavesTheOthersLookingSaved()
+    {
+        // Remove also rewrites pairs.json, which saves every remaining pair with it.
+        WritePairs(PairOnDisk("Keep", SyncMode.Echo), PairOnDisk("Drop", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        var keep = vm.Pairs.Single(p => p.Name == "Keep");
+        keep.Mode = SyncMode.Sync;
+        Assert.True(keep.IsDirty);
+
+        vm.SelectedPair = vm.Pairs.Single(p => p.Name == "Drop");
+        await vm.RemovePairCommand.ExecuteAsync();
+
+        Assert.False(keep.IsDirty);
+        var onDisk = JsonSerializer.Deserialize<List<FolderPair>>(File.ReadAllText(_pairsFile))!;
+        Assert.Equal(SyncMode.Sync, Assert.Single(onDisk).Mode);
+    }
+
+    [Fact]
+    public async Task Save_AfterANameClash_StopsOfferingItself()
+    {
+        // The rename is refused, so the pair keeps its old SavedName for state purposes —
+        // but its new name *is* in pairs.json. Save has nothing left to do, and must say so,
+        // or the button stays lit forever on a pair whose edits are all written.
+        var a = PairOnDisk("A", SyncMode.Echo);
+        var b = PairOnDisk("B", SyncMode.Echo);
+        WritePairs(a, b);
+        _stateStore.Save("A", SnapshotOf("a.txt"));
+        _stateStore.Save("B", SnapshotOf("b.txt"));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs.Single(p => p.Name == "B");
+        vm.SelectedPair.Name = "A";
+        await vm.SaveEditsCommand.ExecuteAsync();
+
+        Assert.Contains("couldn't carry over sync history", vm.StatusText);
+        Assert.False(vm.SaveEditsCommand.CanExecute(null));
+    }
+
     // ---- helpers ------------------------------------------------------------------------
 
     private static PairSnapshot SnapshotOf(string file) => new()

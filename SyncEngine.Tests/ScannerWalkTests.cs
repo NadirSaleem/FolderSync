@@ -33,7 +33,7 @@ public class ScannerWalkTests : IDisposable
     }
 
     [Fact]
-    public void Scan_Recursive_ReturnsFilesAtEveryDepth()
+    public void Scan_ReturnsFilesAtEveryDepth()
     {
         Write("a.txt");
         Write("one/b.txt");
@@ -42,29 +42,6 @@ public class ScannerWalkTests : IDisposable
         Assert.Equal(
             ["a.txt", "one/b.txt", "one/two/three/c.txt"],
             Scan(Pair()).Keys.OrderBy(k => k).ToArray());
-    }
-
-    [Fact]
-    public void Scan_NonRecursive_ReturnsOnlyTheTopFolder()
-    {
-        Write("a.txt");
-        Write("b.txt");
-        Write("sub/c.txt");
-        Write("sub/deeper/d.txt");
-
-        Assert.Equal(
-            ["a.txt", "b.txt"],
-            Scan(Pair(recursive: false)).Keys.OrderBy(k => k).ToArray());
-    }
-
-    [Fact]
-    public void Scan_NonRecursive_IsUnaffectedByFolderExcludes()
-    {
-        Write("a.txt");
-        Write("sub/b.txt");
-
-        // Nothing below the top folder is scanned anyway, so an exclude changes nothing.
-        Assert.Equal(["a.txt"], Scan(Pair(recursive: false, "sub")).Keys.ToArray());
     }
 
     [Fact]
@@ -109,7 +86,7 @@ public class ScannerWalkTests : IDisposable
             Assert.Throws<UnauthorizedAccessException>(() => Scan(Pair()));
 
             // Excluded: never opened, so the scan completes and returns the rest.
-            Assert.Equal(["a.txt"], Scan(Pair(recursive: true, "node_modules")).Keys.ToArray());
+            Assert.Equal(["a.txt"], Scan(Pair("node_modules")).Keys.ToArray());
         }
         finally
         {
@@ -172,14 +149,13 @@ public class ScannerWalkTests : IDisposable
 
     private Dictionary<string, FileState> Scan(FolderPair pair) => Scanner.Scan(_root, pair);
 
-    private FolderPair Pair(bool recursive = true, params string[] excludes) => new()
+    private FolderPair Pair(params string[] excludes) => new()
     {
         Name = "test",
         LeftPath = _root,
         RightPath = "R",
         Mode = SyncMode.Echo,
-        ExcludePatterns = [.. excludes],
-        Recursive = recursive
+        ExcludePatterns = [.. excludes]
     };
 
     private void Write(string relativePath)

@@ -15,7 +15,15 @@ public sealed class FolderPairViewModel : ObservableObject
     private bool _isSelected;
     private DateTime? _lastRunUtc;
     private readonly List<string> _excludePatterns;
-    private bool _recursive;
+
+    // What this pair looked like when pairs.json was last written. Deliberately separate from
+    // SavedName, which is the *state-file* key and is allowed to differ from Name after a
+    // rename clash — using it here would leave such a pair looking permanently unsaved.
+    private string _cleanName;
+    private string _cleanLeftPath;
+    private string _cleanRightPath;
+    private SyncMode _cleanMode;
+    private string[] _cleanExcludePatterns;
 
     public FolderPairViewModel(FolderPair pair)
     {
@@ -25,7 +33,54 @@ public sealed class FolderPairViewModel : ObservableObject
         _rightPath = pair.RightPath;
         _mode = pair.Mode;
         _excludePatterns = new List<string>(pair.ExcludePatterns);
-        _recursive = pair.Recursive;
+
+        // Loaded from pairs.json, so it starts clean.
+        _cleanName = _name;
+        _cleanLeftPath = _leftPath;
+        _cleanRightPath = _rightPath;
+        _cleanMode = _mode;
+        _cleanExcludePatterns = _excludePatterns.ToArray();
+    }
+
+    /// <summary>
+    /// Whether this pair has edits that are not in pairs.json yet. Drives whether Save is
+    /// offered at all: without it the button is always enabled and there is no way to tell,
+    /// from looking at the window, that anything is pending.
+    /// </summary>
+    public bool IsDirty =>
+        !string.Equals(_name, _cleanName, StringComparison.Ordinal) ||
+        !string.Equals(_leftPath, _cleanLeftPath, StringComparison.Ordinal) ||
+        !string.Equals(_rightPath, _cleanRightPath, StringComparison.Ordinal) ||
+        _mode != _cleanMode ||
+        !_excludePatterns.SequenceEqual(_cleanExcludePatterns, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Records the current values as the saved ones, so <see cref="IsDirty"/> goes false.
+    /// Called once pairs.json has actually been written — never before, because a failed
+    /// write would otherwise leave edits looking saved when they are not.
+    /// </summary>
+    public void MarkSaved()
+    {
+        _cleanName = _name;
+        _cleanLeftPath = _leftPath;
+        _cleanRightPath = _rightPath;
+        _cleanMode = _mode;
+        _cleanExcludePatterns = _excludePatterns.ToArray();
+        OnPropertyChanged(nameof(IsDirty));
+    }
+
+    /// <summary>
+    /// SetField, plus the IsDirty notification every editable field owes. Editing a pair
+    /// changes whether it needs saving, and the Save button can only grey itself out if it
+    /// hears about it.
+    /// </summary>
+    private bool SetEditableField<T>(ref T field, T value, string propertyName)
+    {
+        if (!SetField(ref field, value, propertyName))
+            return false;
+
+        OnPropertyChanged(nameof(IsDirty));
+        return true;
     }
 
     /// <summary>Checked in the pairs list to include this pair in a batch Preview/Run.</summary>
@@ -38,7 +93,7 @@ public sealed class FolderPairViewModel : ObservableObject
     public string Name
     {
         get => _name;
-        set => SetField(ref _name, value);
+        set => SetEditableField(ref _name, value, nameof(Name));
     }
 
     /// <summary>
@@ -51,19 +106,27 @@ public sealed class FolderPairViewModel : ObservableObject
     public string LeftPath
     {
         get => _leftPath;
-        set => SetField(ref _leftPath, value);
+        set
+        {
+            if (SetEditableField(ref _leftPath, value, nameof(LeftPath)))
+                OnPropertyChanged(nameof(Summary));
+        }
     }
 
     public string RightPath
     {
         get => _rightPath;
-        set => SetField(ref _rightPath, value);
+        set
+        {
+            if (SetEditableField(ref _rightPath, value, nameof(RightPath)))
+                OnPropertyChanged(nameof(Summary));
+        }
     }
 
     public SyncMode Mode
     {
         get => _mode;
-        set => SetField(ref _mode, value);
+        set => SetEditableField(ref _mode, value, nameof(Mode));
     }
 
     /// <summary>When this pair was last run (GUI or CLI); null if never.</summary>
@@ -117,14 +180,8 @@ public sealed class FolderPairViewModel : ObservableObject
             _excludePatterns.Clear();
             _excludePatterns.AddRange(parsed);
             OnPropertyChanged(nameof(ExcludePatternsText));
+            OnPropertyChanged(nameof(IsDirty));
         }
-    }
-
-    /// <summary>Whether subfolders are scanned. False means the top folder only.</summary>
-    public bool Recursive
-    {
-        get => _recursive;
-        set => SetField(ref _recursive, value);
     }
 
     private static List<string> ParsePatterns(string? text) =>
@@ -138,7 +195,6 @@ public sealed class FolderPairViewModel : ObservableObject
         LeftPath = LeftPath,
         RightPath = RightPath,
         Mode = Mode,
-        ExcludePatterns = new List<string>(_excludePatterns),
-        Recursive = _recursive
+        ExcludePatterns = new List<string>(_excludePatterns)
     };
 }
