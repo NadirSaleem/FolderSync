@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A modern, maintained replacement for SyncToy's folder-pair sync model, built for
-Windows 11 on .NET 8 — a core engine, CLI, and WinUI 3 GUI.
+Windows 11 on .NET 10 — a core engine, CLI, and WinUI 3 GUI.
 
 ## Installing FolderSync on Windows
 
@@ -24,7 +24,7 @@ Only needed if you want to build the MSI yourself instead of using a release.
 **Prerequisites:**
 
 - Windows 11
-- .NET 8 SDK
+- .NET 10 SDK
 - The Windows App SDK workload — Visual Studio 2022's ".NET Desktop Development"
   and "Windows application development" workloads, or the standalone Windows
   App SDK tooling
@@ -116,7 +116,7 @@ SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
 ```
 
 The view models deliberately live outside this project, in `SyncEngine.ViewModels`. Almost
-nothing in them is about the UI, but they used to sit here, where a `net8.0` test project
+nothing in them is about the UI, but they used to sit here, where a `net10.0` test project
 cannot reach them — so `MainViewModel`, `ActionRow` and `FolderPairViewModel` went untested
 while carrying the conflict-resolution logic and the pairs-file persistence. The coupling
 turned out to be two lines: a `Visibility` property and `DispatcherQueue.GetForCurrentThread()`.
@@ -197,7 +197,7 @@ sync preview Photos --resolve newer
 sync run Photos --resolve newer
 ```
 
-## Build & run (requires .NET 8 SDK)
+## Build & run (requires .NET 10 SDK)
 
 ```powershell
 cd FolderSync
