@@ -90,13 +90,19 @@ SyncEngine.Tests/      <- xUnit tests for the engine and the view models
   ScannerExcludeTests.cs   which paths an exclude pattern matches
   ScannerWalkTests.cs       how the tree is walked (pruning, recursion, unreadable folders)
   ScanPairTests.cs           a missing folder is refused, an empty one still deletes
-  ScannerFilesDifferTests.cs real-disk tests for hash-based conflict checks
-  LongPathTests.cs            scan/copy/hash past MAX_PATH
-  CancellationTests.cs         mid-run cancellation leaves finished files alone
-  StateStoreRenameTests.cs      a renamed pair keeps its sync history
-  MainViewModelTests.cs          what Preview lists, when Run is offered
-  ActionRowTests.cs               settling a conflict changes what the row reads as
-  FolderPairViewModelTests.cs      editing a pair doesn't silently drop its excludes
+  ScannerFilesDifferTests.cs  real-disk tests for hash-based conflict checks
+  LongPathTests.cs             scan/copy/hash past MAX_PATH
+  ConflictResolverTests.cs      which side a resolution keeps
+  ActionExecutorTests.cs         the only code that changes the user's files: copy and
+                                  delete, each direction, and every way they can fail
+  CancellationTests.cs            mid-run cancellation leaves finished files alone
+  StateStoreSaveTests.cs           a snapshot is swapped in, never written over
+  StateStoreLoadTests.cs            a damaged snapshot stops the run rather than lying
+  StateStoreRenameTests.cs           a renamed pair keeps its sync history
+  StateStoreDeleteTests.cs            a deleted pair takes its history with it
+  MainViewModelTests.cs                what Preview lists, when Run is offered
+  ActionRowTests.cs                     settling a conflict changes what the row reads as
+  FolderPairViewModelTests.cs            editing a pair doesn't silently drop its excludes
 SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
   App.xaml(.cs)           application entry point/startup
   MainWindow.xaml(.cs)    bare Window; hosts MainView as its Content in code-behind
@@ -249,6 +255,15 @@ in `SyncEngine`), not next to the executable. Point Windows Task Scheduler at
 `sync.exe run <pairName>` for scheduled syncing (this is essentially how
 SyncToy's own scheduling worked).
 
+A snapshot reaches tens of megabytes on a large pair, so removing a pair in the
+GUI deletes its snapshot too (`StateStore.Delete`). Nothing sweeps for snapshots
+with no matching pair, deliberately: a pair missing from `pairs.json` is not
+proof it was deleted — a hand-edited or half-written `pairs.json`, or a profile
+restored without it, all look identical to a deletion, and losing a snapshot
+makes the next run a first run. So this only ever happens off an explicit
+**Remove**. The CLI has no `remove`, so pairs deleted by hand-editing
+`pairs.json` still leave their snapshot behind.
+
 ## Running the tests
 
 ```powershell
@@ -345,9 +360,11 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
   are the exception: see `sync exclude`.
 - **Real-time mode** — a `FileSystemWatcher`-based mode that debounces changes and
   triggers a mini-sync, as an alternative to scheduled/manual runs.
-- **Test coverage is uneven** — `ActionExecutor`, the only code that writes to disk,
-  is covered for cancellation but not directly for its copy/delete/conflict logic,
-  and the CLI has no tests at all. The view models *are* covered now: they moved to
+- **Test coverage is uneven** — the CLI has no tests at all. `ActionExecutor` *is*
+  covered now: `ActionExecutorTests` goes at both copy directions, both delete
+  directions, conflicts, path handling, overwriting and every failure path, which
+  matters because it is the only code that writes to disk and a transposed argument
+  there deletes the wrong folder. The view models *are* covered now too: they moved to
   `SyncEngine.ViewModels`, which `SyncEngine.Tests` can reference, including the
   round-trip that stops a pair's excludes being erased on save. What remains
   untestable is the XAML itself — bindings, converters and template wiring are only
