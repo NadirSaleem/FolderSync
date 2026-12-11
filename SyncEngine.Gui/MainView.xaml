@@ -172,7 +172,13 @@
                          into a trailing Auto column is measured with unconstrained width, which
                          collapses any star columns inside it to their content width — row 4 had
                          its two halves come out 761/264 instead of evenly split. -->
-                    <ColumnDefinition Width="Auto" />
+                    <!-- The label column is pinned rather than Auto, and 47 is exactly the
+                         width Auto was already giving it (the widest label, "Exclude"), so
+                         the form looks unchanged. It is pinned because the Preview/Run/Cancel
+                         bar lives in the outer pane grid, not in this one, and lines itself up
+                         with the fields using a left margin of 47 + the 12px ColumnSpacing
+                         above = 59. Change this width and that margin has to change with it. -->
+                    <ColumnDefinition Width="47" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -308,7 +314,18 @@
                             ToolTipService.ToolTip="Write this pair's name, folders, mode and excludes to pairs.json. Greyed out when nothing has changed." />
                 </Grid>
 
-                <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+                <!-- The extra top margin is on top of the grid's 12px RowSpacing, so this
+                     last row sits 24px below the exclude box instead of 12. It separates the
+                     pair's settings, which are all above it, from the last-run line and the
+                     Preview/Run/Cancel bar below, which are about doing something with them.
+                     Every other gap in the form stays at 12.
+
+                     In the fields column rather than spanning the label column too, so it
+                     starts at the same x as the boxes above and the buttons below. Being
+                     inside this grid it picks that up from the column itself and needs no
+                     margin, unlike the button bar, which sits in the outer pane grid. -->
+                <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                            Margin="0,12,0,0">
                     <FontIcon Glyph="&#xE823;" FontSize="14" Opacity="0.75" VerticalAlignment="Center" />
                     <TextBlock Text="{x:Bind ViewModel.SelectedPair.LastRunText, Mode=OneWay}"
                                Opacity="0.75" FontSize="14" VerticalAlignment="Center" />
@@ -316,7 +333,13 @@
             </Grid>
 
             <!-- Actions -->
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+            <!-- Indented to start at the same x as the form's fields above, so Preview's
+                 left edge lines up with the exclude box. 59 = the form's 47px label column
+                 plus its 12px ColumnSpacing; this bar is not in that grid, so it cannot
+                 inherit the alignment. Keep it in the outer grid regardless: Preview and Run
+                 act on every checked pair and must stay usable with no pair selected, which
+                 is when the form above is collapsed. -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="59,0,0,0">
                 <Button Content="Preview" Command="{x:Bind ViewModel.PreviewCommand}" />
                 <Button Content="Run" Command="{x:Bind ViewModel.RunCommand}" Style="{StaticResource AccentButtonStyle}" />
                 <Button Content="Cancel" Command="{x:Bind ViewModel.CancelCommand}"
