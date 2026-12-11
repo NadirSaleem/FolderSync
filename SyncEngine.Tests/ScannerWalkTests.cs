@@ -147,6 +147,81 @@ public class ScannerWalkTests : IDisposable
         Assert.Contains(missing, ex.Message);
     }
 
+    /// <summary>
+    /// A junction pointing at one of its own ancestors is a cycle. Before reparse points
+    /// were skipped nothing here broke it, so this test would not have failed — it would
+    /// have run until a path grew past the limit, which is exactly the point: the damage
+    /// in Echo mode is done on the way, as a deepening nest of copies on the other side.
+    /// The assertion is just that the scan terminates and sees only the real file.
+    /// </summary>
+    [Fact]
+    public void Scan_DoesNotRecurseThroughAJunctionToItsOwnAncestor()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        Write("a.txt");
+        if (!TryCreateJunction("loop", _root))
+            return;
+
+        Assert.Equal(["a.txt"], Scan(Pair()).Keys.ToArray());
+    }
+
+    /// <summary>
+    /// The non-cyclic half: a junction is a door out of the tree the user picked, and what
+    /// is behind it is not theirs to copy. Pinned separately because it is the case a
+    /// cycle check alone would let through.
+    /// </summary>
+    [Fact]
+    public void Scan_DoesNotFollowAJunctionOutOfTheTree()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var outside = Directory.CreateTempSubdirectory("foldersync-outside-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "elsewhere.txt"), "x");
+
+            Write("a.txt");
+            if (!TryCreateJunction("linked", outside))
+                return;
+
+            Assert.Equal(["a.txt"], Scan(Pair()).Keys.ToArray());
+        }
+        finally
+        {
+            try { Directory.Delete(outside, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>
+    /// Creates a directory junction, which unlike a symlink needs no elevation. Returns
+    /// false rather than failing if the filesystem won't take one, so the suite still runs
+    /// somewhere that can't make them.
+    /// </summary>
+    private bool TryCreateJunction(string linkRelativePath, string targetFullPath)
+    {
+        var link = Path.Combine(_root, linkRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+
+        using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            Arguments = $"/c mklink /J \"{link}\" \"{targetFullPath}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        });
+
+        if (proc is null)
+            return false;
+
+        proc.WaitForExit();
+        return proc.ExitCode == 0 && Directory.Exists(link);
+    }
+
     private Dictionary<string, FileState> Scan(FolderPair pair) => Scanner.Scan(_root, pair);
 
     private FolderPair Pair(params string[] excludes) => new()

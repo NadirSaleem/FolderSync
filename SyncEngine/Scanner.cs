@@ -185,7 +185,23 @@ public static class Scanner
 
             // The whole point of the exercise: an excluded folder is never descended into,
             // so its contents cost nothing. One pass, same as a plain recursive enumeration.
+            //
+            // Junctions and directory symlinks are not descended into at all. Two reasons,
+            // and the first is the serious one:
+            //
+            //   * A link pointing at one of its own ancestors is a cycle, and nothing else
+            //     here would stop it. The walk would descend forever, and in Echo mode it
+            //     would be writing an ever-deepening nest of duplicates to the other side
+            //     the whole time, until some path finally grew past the limit and the run
+            //     died halfway through.
+            //   * Even without a cycle, a link is a door out of the tree the user chose.
+            //     Someone syncing D:\Music has no reason to expect a junction in there to
+            //     drag in forty gigabytes from another drive as real files.
+            //
+            // The link test comes first because for all but a handful of folders it is a
+            // single bit, where IsExcluded builds a relative path and walks the pattern list.
             ShouldRecursePredicate = (ref FileSystemEntry entry) =>
+                !IsLinkOutOfTree(entry.ToFullPath(), entry.Attributes) &&
                 !IsExcluded(
                     Path.GetRelativePath(rootPath, entry.ToFullPath()).Replace('\\', '/'),
                     pair.ExcludePatterns)
@@ -195,6 +211,49 @@ public static class Scanner
         {
             cancellationToken.ThrowIfCancellationRequested();
             yield return fullPath;
+        }
+    }
+
+    /// <summary>
+    /// Whether a directory is a junction or symlink, i.e. a name standing in for somewhere
+    /// else that the walk should not follow.
+    /// </summary>
+    /// <remarks>
+    /// The reparse-point attribute alone is not the test. Plenty of things that are not
+    /// links use one: OneDrive Files On-Demand placeholders, deduplicated volumes,
+    /// WIM-backed files. Treating those as links would hide their contents from the scan,
+    /// and a file missing from a scan reads as a deleted file, which Echo replays as a
+    /// delete on the other side — so the failure mode is a backup being erased, not a
+    /// folder being skipped.
+    ///
+    /// Whether the attribute is even visible varies. Measured on a synced OneDrive tree
+    /// here, the cloud filter masks it: PowerShell reports Directory+ReparsePoint on
+    /// those folders while .NET sees plain Directory, so an attribute-only test happens
+    /// to behave on this machine. That is not something to rely on — it depends on the
+    /// process, the provider and the Windows build.
+    ///
+    /// LinkTarget draws the line in the right place regardless: it is non-null only for
+    /// the name-surrogate reparse points — junctions and symlinks — and null for every
+    /// other tag type. It costs a stat, but only for a directory that shows the attribute
+    /// at all, which is rare and on a masked tree is none of them.
+    ///
+    /// Files are deliberately not filtered this way. A placeholder file has the attribute
+    /// as well, and those are ordinary files that must keep being synced.
+    /// </remarks>
+    private static bool IsLinkOutOfTree(string fullPath, FileAttributes attributes)
+    {
+        if ((attributes & FileAttributes.ReparsePoint) == 0)
+            return false;
+
+        try
+        {
+            return new DirectoryInfo(fullPath).LinkTarget is not null;
+        }
+        catch (IOException)
+        {
+            // Unreadable for some other reason: let the walk try it and fail loudly there
+            // rather than silently dropping a folder here.
+            return false;
         }
     }
 
