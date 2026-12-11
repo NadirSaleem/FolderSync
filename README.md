@@ -344,9 +344,14 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
   declares `longPathAware` as well, which covers the Win32 and WinRT surfaces that don't
   go through `System.IO` — the folder picker above all — so a deep folder can be *chosen*
   and not merely synced. Both rely on the OS-wide `LongPathsEnabled`.
-- **Symlinks/junctions** — reparse points are followed and nothing guards against a
-  cycle, so a junction pointing at its own ancestor will recurse until the path
-  gives out. `Scanner`'s `ShouldRecursePredicate` is where a check belongs.
+- ~~**Symlinks/junctions**~~ — fixed. `Scanner`'s `ShouldRecursePredicate` no longer
+  descends into a junction or directory symlink, so a link pointing at its own
+  ancestor can't send the walk round forever, and a link out of the tree can't drag
+  files in from elsewhere. The test is `DirectoryInfo.LinkTarget` rather than the
+  reparse-point attribute, because OneDrive placeholders, deduplicated volumes and
+  WIM-backed files all carry that attribute without being links, and hiding their
+  contents would read as a deletion. Pinned by `ScannerWalkTests`. File symlinks are
+  deliberately untouched: they are copied by content, like any other file.
 - **GUI polish** — no run history. `ActionExecutor` collects the *text* of each
   per-file error and `MainViewModel` then reduces it to a count in the status line,
   so the reason a file failed is gathered and thrown away.
