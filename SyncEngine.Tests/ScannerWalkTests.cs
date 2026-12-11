@@ -13,6 +13,7 @@ namespace FolderSync.Engine.Tests;
 public class ScannerWalkTests : IDisposable
 {
     private readonly string _root;
+    private readonly List<string> _junctions = [];
 
     public ScannerWalkTests()
     {
@@ -21,6 +22,25 @@ public class ScannerWalkTests : IDisposable
 
     public void Dispose()
     {
+        // Junctions come out first, one at a time and without recursing. A recursive
+        // delete that meets a reparse point throws "The parameter is incorrect" on some
+        // machines — it does on the CI runner and does not here — which fails a test in
+        // teardown after its assertion has already passed. Deleting the link itself is
+        // also the only safe order: it removes the name, never what is behind it.
+        foreach (var junction in _junctions)
+        {
+            try
+            {
+                Directory.Delete(junction);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
         try
         {
             Directory.Delete(_root, recursive: true);
@@ -29,6 +49,10 @@ public class ScannerWalkTests : IDisposable
         {
             // A test that denies itself access to a folder restores it in its own finally;
             // if that ever fails, leaving a temp folder behind beats failing the run here.
+        }
+        catch (IOException)
+        {
+            // Likewise: a leftover temp folder is not worth failing a passing run over.
         }
     }
 
@@ -219,7 +243,12 @@ public class ScannerWalkTests : IDisposable
             return false;
 
         proc.WaitForExit();
-        return proc.ExitCode == 0 && Directory.Exists(link);
+
+        if (proc.ExitCode != 0 || !Directory.Exists(link))
+            return false;
+
+        _junctions.Add(link);
+        return true;
     }
 
     private Dictionary<string, FileState> Scan(FolderPair pair) => Scanner.Scan(_root, pair);
