@@ -13,7 +13,7 @@
          place to bump it: FsyncInstaller\build.ps1 reads it from here for both the MSI's
          ProductVersion and the published assembly, so the number in Settings and the number
          Windows reports for the installed package can't drift apart. -->
-    <Version>1.2.7.0</Version>
+    <Version>1.2.8.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x86;x64;arm64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
