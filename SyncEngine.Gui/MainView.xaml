@@ -257,11 +257,12 @@
                            Text="{x:Bind ViewModel.SelectedPair.Mode, Mode=OneWay, Converter={StaticResource SyncModeDescriptionConverter}}"
                            TextWrapping="Wrap" Opacity="0.75" FontSize="14" />
 
-                <!-- Exclude patterns, Subfolders and Save share one row. The exclude box gets
-                     half the width it used to fill; the space that frees up carries the two
-                     things that had nowhere better to be. Save lives here, at the end of the
-                     last row of editable fields, rather than beside Mode: up there it read as
-                     "save the Mode" and had three more editable things below it. -->
+                <!-- Exclude patterns and Save share one row. The exclude box gets half the
+                     width it used to fill, and Save takes the space that frees up. Save lives
+                     here, at the end of the last row of editable fields, rather than beside
+                     Mode: up there it read as "save the Mode" and had more editable things
+                     below it. (A Subfolders checkbox shared this row too until the option was
+                     removed; that is why the half-width box has a single companion.) -->
                 <TextBlock Grid.Row="4" Grid.Column="0" Text="Exclude" VerticalAlignment="Top" Margin="0,6,0,0" />
                 <!-- Two equal halves with ColumnSpacing 24 — deliberately the same geometry as
                      the source/destination row above, in the same parent column. That is what
