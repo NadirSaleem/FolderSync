@@ -170,4 +170,26 @@ public class ActionRowTests : IDisposable
         File.WriteAllText(Path.Combine(_right, "both.txt"), "right version");
         return Row(ActionType.Conflict, "modified on both sides");
     }
+
+    /// <summary>
+    /// The plan list sizes its action column by drawing <c>WidestTypeLabel</c> invisibly on
+    /// every row, so a label longer than it would be clipped. The property is derived from the
+    /// enum and cannot drift on its own — but it would stop bounding anything the moment
+    /// TypeLabel started varying with something other than the action type, which is exactly
+    /// the change that would look harmless.
+    /// </summary>
+    [Fact]
+    public void WidestTypeLabel_IsAtLeastAsLongAsEveryLabelARowCanShow()
+    {
+        foreach (var type in Enum.GetValues<ActionType>())
+        {
+            var label = Row(type, "because").TypeLabel;
+
+            Assert.True(
+                label.Length <= ActionRow.WidestTypeLabel.Length,
+                $"'{label}' ({label.Length}) is longer than WidestTypeLabel "
+                + $"'{ActionRow.WidestTypeLabel}' ({ActionRow.WidestTypeLabel.Length}), "
+                + "so the plan list's action column would clip it.");
+        }
+    }
 }

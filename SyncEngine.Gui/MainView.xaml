@@ -381,8 +381,21 @@
                     <DataTemplate x:DataType="local:ActionRow">
                         <Grid ColumnSpacing="12" Padding="0,4">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="140" />
-                                <ColumnDefinition Width="160" />
+                            <!-- The pair name is the user's own text, of no knowable length,
+                                 so its column is a fixed width and the name is trimmed with an
+                                 ellipsis rather than allowed to push the rest of the row along.
+
+                                 The action column beside it is the opposite case: its text is
+                                 one of a handful of labels this app writes itself, so it can be
+                                 measured. It is Auto, sized by the hidden label below. It was a
+                                 fixed 160, which held "✕ Delete in destination" at 144px with
+                                 16px to spare — enough today, and not enough at the first step
+                                 of the Windows text-size setting, which scales text without
+                                 scaling a width written in pixels. At 125% that label wants
+                                 180px, and this TextBlock has no trimming, so it was cut off
+                                 mid-word rather than ellipsised. -->
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
@@ -390,6 +403,16 @@
                             <TextBlock Grid.Column="0" Text="{x:Bind PairName}" Opacity="0.8" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
                             <!-- Both follow the chosen resolution, so a settled conflict reads as
                                  the copy or delete it became rather than staying a question. -->
+                            <!-- The longest label the column can hold, drawn invisibly on every
+                                 row. Identical text in an Auto column makes every row measure
+                                 the same, so the column still lines up down the list while
+                                 being exactly as wide as the longest label needs at whatever
+                                 text size is in force. Hidden from screen readers: it is a
+                                 measuring stick, not content, and every row would otherwise
+                                 announce it. -->
+                            <TextBlock Grid.Column="1" Text="{x:Bind local:ActionRow.WidestTypeLabel}"
+                                       Opacity="0" IsHitTestVisible="False"
+                                       AutomationProperties.AccessibilityView="Raw" />
                             <TextBlock Grid.Column="1" Text="{x:Bind TypeLabel, Mode=OneWay}" />
                             <TextBlock Grid.Column="2" Text="{x:Bind Path}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="3" Text="{x:Bind Reason, Mode=OneWay}" Opacity="0.7" FontSize="12" VerticalAlignment="Center" />
