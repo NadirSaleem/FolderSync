@@ -16,6 +16,13 @@
              re-colours the instances in place when the theme changes, so the values below are
              only what the designer shows — the real ones are applied on construction. -->
 
+        <!-- The widest label in the detail form, and so the thing that decides how wide the
+             label column is. It is a resource because the Preview/Run/Cancel bar, which sits
+             in a different grid, reproduces that width by drawing this same string invisibly.
+             Both read it from here so the two can never disagree, whatever the font. If a
+             longer label is ever added to the form, this is the string to change. -->
+        <x:String x:Key="LabelGutterText">Exclude</x:String>
+
         <!-- The detail pane. The selected pair in the list on the left uses the same colour,
              so a selected pair reads as the same surface as the pane it opens. -->
         <SolidColorBrush x:Key="DetailPaneBrush" Color="#FF14284C" />
@@ -172,13 +179,12 @@
                          into a trailing Auto column is measured with unconstrained width, which
                          collapses any star columns inside it to their content width — row 4 had
                          its two halves come out 761/264 instead of evenly split. -->
-                    <!-- The label column is pinned rather than Auto, and 47 is exactly the
-                         width Auto was already giving it (the widest label, "Exclude"), so
-                         the form looks unchanged. It is pinned because the Preview/Run/Cancel
-                         bar lives in the outer pane grid, not in this one, and lines itself up
-                         with the fields using a left margin of 47 + the 12px ColumnSpacing
-                         above = 59. Change this width and that margin has to change with it. -->
-                    <ColumnDefinition Width="47" />
+                    <!-- Auto, so the gutter is however wide the labels actually are. It used
+                         to be pinned at 47px with the button bar below indented by a matching
+                         59, both measured against 14px Segoe UI. That held the two in step
+                         only as long as the font never changed; the bar now mirrors this
+                         column instead. See the Actions bar. -->
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -263,7 +269,8 @@
                      Mode: up there it read as "save the Mode" and had more editable things
                      below it. (A Subfolders checkbox shared this row too until the option was
                      removed; that is why the half-width box has a single companion.) -->
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="Exclude" VerticalAlignment="Top" Margin="0,6,0,0" />
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="{StaticResource LabelGutterText}"
+                           VerticalAlignment="Top" Margin="0,6,0,0" />
                 <!-- Two equal halves with ColumnSpacing 24 — deliberately the same geometry as
                      the source/destination row above, in the same parent column. That is what
                      lines Save up with the destination box: identical columns in identical
@@ -334,20 +341,39 @@
             </Grid>
 
             <!-- Actions -->
-            <!-- Indented to start at the same x as the form's fields above, so Preview's
-                 left edge lines up with the exclude box. 59 = the form's 47px label column
-                 plus its 12px ColumnSpacing; this bar is not in that grid, so it cannot
-                 inherit the alignment. Keep it in the outer grid regardless: Preview and Run
-                 act on every checked pair and must stay usable with no pair selected, which
-                 is when the form above is collapsed. -->
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="59,0,0,0">
-                <Button Content="Preview" Command="{x:Bind ViewModel.PreviewCommand}" />
-                <Button Content="Run" Command="{x:Bind ViewModel.RunCommand}" Style="{StaticResource AccentButtonStyle}" />
-                <Button Content="Cancel" Command="{x:Bind ViewModel.CancelCommand}"
-                        ToolTipService.ToolTip="Stop the Preview or Run in progress. Files already copied stay copied; a file mid-copy is left as it was." />
-                <TextBlock Text="Preview/Run act on every checked pair in the list on the left."
-                           Opacity="0.6" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" />
-            </StackPanel>
+            <!-- Preview's left edge lines up with the exclude box above it. This bar is not in
+                 the form's grid and cannot inherit that alignment, and it has to stay out of
+                 it: Preview and Run act on every checked pair, so they must work with no pair
+                 selected, which is exactly when the form above is collapsed.
+
+                 So it reproduces the form's two columns instead — same Auto gutter, same 12px
+                 ColumnSpacing — and fills the gutter with the form's widest label drawn at
+                 zero opacity. Identical text in identical columns measures identically, so the
+                 two line up at any font size, in any theme, with no number written down
+                 anywhere. The previous version hardcoded 47 and 59, which were correct only
+                 for 14px Segoe UI and would have broken the moment a theme changed the font. -->
+            <Grid Grid.Row="1" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Invisible, untabbable, and hidden from screen readers: it is a measuring
+                     stick, not content. Collapsed would defeat the point, since a collapsed
+                     element takes no space. -->
+                <TextBlock Grid.Column="0" Text="{StaticResource LabelGutterText}"
+                           Opacity="0" IsHitTestVisible="False"
+                           AutomationProperties.AccessibilityView="Raw" />
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Preview" Command="{x:Bind ViewModel.PreviewCommand}" />
+                    <Button Content="Run" Command="{x:Bind ViewModel.RunCommand}" Style="{StaticResource AccentButtonStyle}" />
+                    <Button Content="Cancel" Command="{x:Bind ViewModel.CancelCommand}"
+                            ToolTipService.ToolTip="Stop the Preview or Run in progress. Files already copied stay copied; a file mid-copy is left as it was." />
+                    <TextBlock Text="Preview/Run act on every checked pair in the list on the left."
+                               Opacity="0.6" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
+            </Grid>
 
             <!-- Plan list -->
             <ListView Grid.Row="2" ItemsSource="{x:Bind ViewModel.Plan}">
