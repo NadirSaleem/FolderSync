@@ -76,15 +76,28 @@ public sealed class ActionRow : INotifyPropertyChanged
     public SyncAction Effective => _effective;
 
     /// <summary>Short glyph-friendly label for the action column.</summary>
-    public string TypeLabel => Type switch
+    public string TypeLabel => LabelFor(Type);
+
+    private static string LabelFor(ActionType type) => type switch
     {
         ActionType.CopyLeftToRight => "→ Copy to destination",
         ActionType.CopyRightToLeft => "← Copy to source",
         ActionType.DeleteOnRight => "✕ Delete in destination",
         ActionType.DeleteOnLeft => "✕ Delete in source",
         ActionType.Conflict => "⚠ Conflict",
-        _ => Type.ToString()
+        _ => type.ToString()
     };
+
+    /// <summary>
+    /// The longest label <see cref="TypeLabel"/> can return. The plan list draws this invisibly
+    /// in its action column on every row, which is what makes that column wide enough for any
+    /// label and the same width on every row.
+    ///
+    /// Derived from the enum rather than written down, so an action type added later is
+    /// accounted for instead of being silently cut off.
+    /// </summary>
+    public static string WidestTypeLabel { get; } =
+        Enum.GetValues<ActionType>().Select(LabelFor).MaxBy(label => label.Length)!;
 
     private void Notify(string property) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
