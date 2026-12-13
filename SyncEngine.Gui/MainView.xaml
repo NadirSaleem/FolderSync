@@ -396,10 +396,10 @@
                                  mid-word rather than ellipsised. -->
                             <ColumnDefinition Width="140" />
                             <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{x:Bind PairName}" Opacity="0.8" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
                             <!-- Both follow the chosen resolution, so a settled conflict reads as
                                  the copy or delete it became rather than staying a question. -->
@@ -415,7 +415,21 @@
                                        AutomationProperties.AccessibilityView="Raw" />
                             <TextBlock Grid.Column="1" Text="{x:Bind TypeLabel, Mode=OneWay}" />
                             <TextBlock Grid.Column="2" Text="{x:Bind Path}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="3" Text="{x:Bind Reason, Mode=OneWay}" Opacity="0.7" FontSize="12" VerticalAlignment="Center" />
+                            <!-- A file that failed to copy still differs, so the rescan after a
+                                 run puts it straight back in this list looking exactly like one
+                                 that was never attempted. The glyph and the reason text are the
+                                 only things telling the two apart — see ActionRow.LastError.
+                                 The glyph is OneTime and keeps its own full opacity: a warning
+                                 dimmed to match the reason text beside it stops reading as one. -->
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="⚠" FontSize="12" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                           Visibility="{x:Bind Failed, Converter={StaticResource BoolToVisibilityConverter}}"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{x:Bind Reason, Mode=OneWay}" Opacity="0.7" FontSize="12"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind ReasonTooltip}" />
+                            </StackPanel>
                             <!-- Only conflict rows have anything to choose. Order matches
                                  ConflictResolution: Ask, KeepLeft, KeepRight, KeepNewer. -->
                             <ComboBox Grid.Column="4" MinWidth="130" FontSize="12"

@@ -508,4 +508,80 @@ public class MainViewModelTests : IDisposable
 
     private void WritePairs(params FolderPair[] pairs) =>
         File.WriteAllText(_pairsFile, JsonSerializer.Serialize(pairs.ToList()));
+
+    [Fact]
+    public async Task Run_WhenAFileFails_TheRowThatComesBackSaysWhy()
+    {
+        var pair = PairOnDisk("Photos", SyncMode.Echo);
+        File.WriteAllText(Path.Combine(pair.LeftPath, "locked.txt"), "busy");
+        WritePairs(pair);
+
+        var vm = NewViewModel();
+        vm.Pairs[0].IsSelected = true;
+        await vm.PreviewCommand.ExecuteAsync();
+
+        // Held open with no sharing, so the copy cannot read it.
+        using (new FileStream(Path.Combine(pair.LeftPath, "locked.txt"),
+                   FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await vm.RunCommand.ExecuteAsync();
+        }
+
+        // Run ends by rescanning, and a file that failed to copy still differs, so it comes
+        // straight back into the list. Carrying the failure onto the row is the only thing
+        // that tells it apart from a file that was never attempted.
+        var row = Assert.Single(vm.Plan);
+        Assert.Equal("locked.txt", row.Path);
+        Assert.True(row.Failed);
+        Assert.StartsWith("Last run failed — ", row.Reason);
+        Assert.Contains("failed 1", vm.StatusText);
+
+        // The column trims, and the end of a disk error is the half that names what went
+        // wrong, so the whole message has to stay reachable somewhere.
+        Assert.Equal(row.Reason, row.ReasonTooltip);
+
+        // The column trims, and the end of a disk error is the half that names what went
+        // wrong, so the whole message has to stay reachable somewhere.
+        Assert.Equal(row.Reason, row.ReasonTooltip);
+    }
+
+    [Fact]
+    public async Task Run_StillSaysWhatItDid_AfterTheRescanThatFollowsIt()
+    {
+        // Run ends by re-previewing, and a preview finishes by setting its own summary. The
+        // run's result was written before that call, so it was overwritten the instant it
+        // was set and what the run actually did never reached the screen at all.
+        var pair = PairOnDisk("Photos", SyncMode.Echo);
+        File.WriteAllText(Path.Combine(pair.LeftPath, "new.txt"), "copy me");
+        WritePairs(pair);
+
+        var vm = NewViewModel();
+        vm.Pairs[0].IsSelected = true;
+        await vm.PreviewCommand.ExecuteAsync();
+        await vm.RunCommand.ExecuteAsync();
+
+        Assert.StartsWith("Done. Applied 1, failed 0, conflicts 0.", vm.StatusText);
+    }
+
+    [Fact]
+    public async Task Preview_LeavesNoFailureOnARowItNeverRan()
+    {
+        var pair = PairOnDisk("Photos", SyncMode.Echo);
+        File.WriteAllText(Path.Combine(pair.LeftPath, "new.txt"), "copy me");
+        WritePairs(pair);
+
+        var vm = NewViewModel();
+        vm.Pairs[0].IsSelected = true;
+        await vm.PreviewCommand.ExecuteAsync();
+
+        var row = Assert.Single(vm.Plan);
+        Assert.False(row.Failed);
+        Assert.Null(row.LastError);
+        Assert.DoesNotContain("Last run failed", row.Reason);
+
+        // Null is how the row asks for no tooltip at all: one repeating text that is already
+        // fully visible would fire on every row in the list.
+        Assert.Null(row.ReasonTooltip);
+    }
+
 }

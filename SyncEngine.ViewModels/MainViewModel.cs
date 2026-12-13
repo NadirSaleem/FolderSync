@@ -50,7 +50,9 @@ public sealed class MainViewModel : ObservableObject
         Pairs.CollectionChanged += OnPairsCollectionChanged;
 
         PreviewCommand = new RelayCommand(
-            () => RunCancellableAsync(PreviewAsync),
+            // Lambda, not a method group: PreviewAsync has an optional second parameter for
+            // the failures a re-preview carries, and a method group will not convert.
+            () => RunCancellableAsync(token => PreviewAsync(token)),
             () => _operationCts is null && Pairs.Any(p => p.IsSelected));
         RunCommand = new RelayCommand(
             () => RunCancellableAsync(RunAsync),
@@ -234,7 +236,13 @@ public sealed class MainViewModel : ObservableObject
         await Task.CompletedTask;
     }
 
-    private async Task PreviewAsync(CancellationToken cancellationToken)
+    /// <param name="lastRunErrors">
+    /// Per-pair, per-path failures from the run that is re-previewing, so each row that comes
+    /// back carries why that file failed. Null for an ordinary Preview.
+    /// </param>
+    private async Task PreviewAsync(
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<FolderPairViewModel, Dictionary<string, string>>? lastRunErrors = null)
     {
         var checkedPairs = Pairs.Where(p => p.IsSelected).ToList();
         if (checkedPairs.Count == 0)
@@ -256,7 +264,16 @@ public sealed class MainViewModel : ObservableObject
             try
             {
                 var (plan, conflictCount) = await Task.Run(() => BuildPlan(pair, pairVm.SavedName, cancellationToken));
-                var rows = plan.Select(action => new ActionRow(action, pair)).ToList();
+                Dictionary<string, string>? pairErrors = null;
+                lastRunErrors?.TryGetValue(pairVm, out pairErrors);
+
+                var rows = plan.Select(action => new ActionRow(action, pair)
+                {
+                    LastError = pairErrors is not null
+                        && pairErrors.TryGetValue(action.RelativePath, out var failure)
+                            ? failure
+                            : null
+                }).ToList();
                 _lastPlans[pairVm] = rows;
 
                 foreach (var row in rows)
@@ -314,11 +331,18 @@ public sealed class MainViewModel : ObservableObject
         StatusText = runnablePairs.Count == 1 ? "Applying changes…" : $"Applying changes to {runnablePairs.Count} pair(s)…";
 
         var totalApplied = 0;
-        var totalSkipped = 0;
+        var totalFailed = 0;
         var totalConflicts = 0;
         var totalPlanned = runnablePairs.Sum(p => _lastPlans[p].Count);
         var cancelled = false;
-        var failures = new List<string>();
+
+        // A whole pair that threw: the run never reached individual files, so there is no row
+        // to hang the reason on and it has to be said in the status line.
+        var pairFailures = new List<string>();
+
+        // Individual files that threw, keyed by pair and then relative path. Handed to the
+        // rescan below so each failed file's own row says why it failed.
+        var fileErrors = new Dictionary<FolderPairViewModel, Dictionary<string, string>>();
 
         foreach (var pairVm in runnablePairs)
         {
@@ -387,10 +411,18 @@ public sealed class MainViewModel : ObservableObject
 
                 pairVm.LastRunUtc = _stateStore.GetLastRunUtc(stateKey);
                 totalApplied += result.Applied;
-                totalSkipped += result.Skipped;
+                totalFailed += result.Failed;
                 totalConflicts += result.Conflicts;
+
                 if (result.Errors.Count > 0)
-                    failures.Add($"'{pair.Name}': {result.Errors.Count} error(s)");
+                {
+                    // Indexer rather than ToDictionary: a repeated path would throw, and
+                    // crashing at the end of a long run is a poor trade for last-one-wins.
+                    var forPair = new Dictionary<string, string>();
+                    foreach (var error in result.Errors)
+                        forPair[error.RelativePath] = error.Message;
+                    fileErrors[pairVm] = forPair;
+                }
 
                 if (result.Cancelled)
                 {
@@ -400,26 +432,63 @@ public sealed class MainViewModel : ObservableObject
             }
             catch (Exception ex)
             {
-                failures.Add($"'{pair.Name}': {ex.Message}");
+                pairFailures.Add($"'{pair.Name}': {ex.Message}");
             }
         }
 
-        var errorSuffix = failures.Count > 0 ? $" Errors — {string.Join("; ", failures)}" : "";
+        var pairSuffix = pairFailures.Count > 0
+            ? $" Couldn't run — {string.Join("; ", pairFailures)}"
+            : "";
 
         if (cancelled)
         {
             // The plan no longer matches what's on disk; don't let Run replay it.
             Plan.Clear();
             _lastPlans.Clear();
+
+            // Cancelling skips the rescan, so no rows come back to carry the failures and
+            // this line is the only place left to say them.
+            var stoppedSuffix = totalFailed > 0 ? $" {totalFailed} failed — {Describe(fileErrors)}." : "";
+
             StatusText = $"Cancelled. Applied {totalApplied:N0} of {totalPlanned:N0} change(s) before stopping"
-                + " — click Preview to see what's left." + errorSuffix;
+                + " — click Preview to see what's left." + stoppedSuffix + pairSuffix;
             return;
         }
 
-        StatusText = $"Done. Applied {totalApplied}, skipped {totalSkipped}, conflicts {totalConflicts}." + errorSuffix;
+        // Re-preview so the list reflects the post-run state, carrying each failure onto the
+        // row for the file it happened to.
+        await PreviewAsync(cancellationToken, fileErrors);
 
-        // Re-preview so the list reflects the post-run state.
-        await PreviewAsync(cancellationToken);
+        // Written after the rescan, not before. PreviewAsync ends by setting its own summary,
+        // so a result written first was overwritten the instant it was set — the run's own
+        // outcome never reached the screen at all on this path.
+        var failedSuffix = totalFailed == 0
+            ? ""
+            : Plan.Count > 0
+                ? totalFailed == 1
+                    ? " The one that failed is listed below, with the reason."
+                    : $" The {totalFailed} that failed are listed below, with the reason."
+                : $" {totalFailed} failed — {Describe(fileErrors)}.";
+
+        StatusText = $"Done. Applied {totalApplied}, failed {totalFailed}, conflicts {totalConflicts}."
+            + failedSuffix + pairSuffix;
+    }
+
+    /// <summary>
+    /// The per-file failures as one line, for when there is no list to read them in — a
+    /// cancelled run clears the plan. Capped, because a run that failed on three hundred
+    /// files would otherwise produce a status line nobody can read.
+    /// </summary>
+    private static string Describe(Dictionary<FolderPairViewModel, Dictionary<string, string>> fileErrors)
+    {
+        const int MaxShown = 3;
+
+        var lines = fileErrors
+            .SelectMany(pair => pair.Value.Select(error => $"{error.Key}: {error.Value}"))
+            .ToList();
+
+        var shown = string.Join("; ", lines.Take(MaxShown));
+        return lines.Count > MaxShown ? $"{shown}; and {lines.Count - MaxShown} more" : shown;
     }
 
     private (List<SyncAction> plan, int conflictCount) BuildPlan(FolderPair pair, string stateKey, CancellationToken cancellationToken)

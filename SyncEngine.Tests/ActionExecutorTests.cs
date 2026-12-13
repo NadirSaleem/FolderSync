@@ -142,7 +142,7 @@ public class ActionExecutorTests : IDisposable
 
         Assert.Equal(2, result.Applied);
         Assert.Equal(2, result.Conflicts);
-        Assert.Equal(0, result.Skipped);
+        Assert.Equal(0, result.Failed);
         Assert.Empty(result.Errors);
     }
 
@@ -236,8 +236,8 @@ public class ActionExecutorTests : IDisposable
         var result = ActionExecutor.Apply(_pair, [Action(ActionType.CopyLeftToRight, "not-there.txt")]);
 
         Assert.Equal(0, result.Applied);
-        Assert.Equal(1, result.Skipped);
-        Assert.Contains("not-there.txt", Assert.Single(result.Errors));
+        Assert.Equal(1, result.Failed);
+        Assert.Equal("not-there.txt", Assert.Single(result.Errors).RelativePath);
         Assert.False(result.Cancelled);
     }
 
@@ -264,7 +264,7 @@ public class ActionExecutorTests : IDisposable
         ]);
 
         Assert.Equal(2, result.Applied);
-        Assert.Equal(1, result.Skipped);
+        Assert.Equal(1, result.Failed);
         Assert.True(File.Exists(Path.Combine(_right, "first.txt")));
         Assert.True(File.Exists(Path.Combine(_right, "third.txt")));
     }
@@ -278,8 +278,8 @@ public class ActionExecutorTests : IDisposable
 
         var result = ActionExecutor.Apply(_pair, [Action(ActionType.CopyLeftToRight, "locked.txt")]);
 
-        Assert.Equal(1, result.Skipped);
-        Assert.Contains("locked.txt", Assert.Single(result.Errors));
+        Assert.Equal(1, result.Failed);
+        Assert.Equal("locked.txt", Assert.Single(result.Errors).RelativePath);
         Assert.False(File.Exists(Path.Combine(_right, "locked.txt")));
     }
 
@@ -292,7 +292,7 @@ public class ActionExecutorTests : IDisposable
         var result = ActionExecutor.Apply(_pair, [Action(ActionType.DeleteOnRight, "vanished.txt")]);
 
         Assert.Equal(1, result.Applied);
-        Assert.Equal(0, result.Skipped);
+        Assert.Equal(0, result.Failed);
         Assert.Empty(result.Errors);
     }
 
@@ -306,8 +306,13 @@ public class ActionExecutorTests : IDisposable
         var result = ActionExecutor.Apply(_pair, [Action(ActionType.CopyLeftToRight, "folder/gone.txt")]);
 
         var error = Assert.Single(result.Errors);
-        Assert.StartsWith("folder/gone.txt: ", error);
-        Assert.True(error.Length > "folder/gone.txt: ".Length, "the reason is missing");
+        Assert.Equal("folder/gone.txt", error.RelativePath);
+        Assert.NotEmpty(error.Message);
+
+        // The one-line form the CLI prints, and the fallback the GUI uses when a cancelled
+        // run leaves no list to show the failures in.
+        Assert.StartsWith("folder/gone.txt: ", error.ToString());
+        Assert.True(error.ToString().Length > "folder/gone.txt: ".Length, "the reason is missing");
     }
 
     // ---- read-only destinations -----------------------------------------------------------
@@ -330,8 +335,8 @@ public class ActionExecutorTests : IDisposable
         var result = ActionExecutor.Apply(_pair, [Action(ActionType.CopyLeftToRight, "a.txt")]);
 
         Assert.Equal(0, result.Applied);
-        Assert.Equal(1, result.Skipped);
-        Assert.Contains("a.txt", Assert.Single(result.Errors));
+        Assert.Equal(1, result.Failed);
+        Assert.Equal("a.txt", Assert.Single(result.Errors).RelativePath);
         Assert.Equal("old", Read(_right, "a.txt"));
         Assert.Empty(Directory.GetFiles(_right, "*" + Scanner.TempFileSuffix));
     }
@@ -345,7 +350,7 @@ public class ActionExecutorTests : IDisposable
         var result = ActionExecutor.Apply(_pair, [Action(ActionType.DeleteOnRight, "d.txt")]);
 
         Assert.Equal(0, result.Applied);
-        Assert.Equal(1, result.Skipped);
+        Assert.Equal(1, result.Failed);
         Assert.True(File.Exists(Path.Combine(_right, "d.txt")));
     }
 
@@ -357,7 +362,7 @@ public class ActionExecutorTests : IDisposable
         var result = ActionExecutor.Apply(_pair, []);
 
         Assert.Equal(0, result.Applied);
-        Assert.Equal(0, result.Skipped);
+        Assert.Equal(0, result.Failed);
         Assert.Equal(0, result.Conflicts);
         Assert.False(result.Cancelled);
         Assert.Empty(result.Errors);
@@ -427,4 +432,29 @@ public class ActionExecutorTests : IDisposable
 
     private static string Read(string root, string relativePath) =>
         File.ReadAllText(Path.Combine(root, relativePath));
+
+    [Fact]
+    public void Failed_CountsExactlyTheErrorsReported()
+    {
+        // These were a counter and a list, incremented side by side in the same catch. They
+        // could not disagree without a bug, but callers reported both — "skipped 3" and
+        // "3 error(s)" in one sentence, which reads as six problems. Failed is now derived
+        // from the list, so the two cannot be told apart because they are one thing.
+        Write(_left, "one.txt", "a");
+        Write(_left, "two.txt", "b");
+        using var holdOne = new FileStream(Path.Combine(_left, "one.txt"),
+            FileMode.Open, FileAccess.Read, FileShare.None);
+        using var holdTwo = new FileStream(Path.Combine(_left, "two.txt"),
+            FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var result = ActionExecutor.Apply(_pair,
+        [
+            Action(ActionType.CopyLeftToRight, "one.txt"),
+            Action(ActionType.CopyLeftToRight, "two.txt")
+        ]);
+
+        Assert.Equal(2, result.Failed);
+        Assert.Equal(result.Errors.Count, result.Failed);
+    }
+
 }
