@@ -316,9 +316,9 @@ two front-ends over the same engine and the same on-disk state, not separate
 tools. The window has a pairs list on the left; selecting a pair shows an
 editable name/paths/mode form, a Preview/Run pair of buttons, a table of
 planned changes (with conflicts visually flagged, and any file a run could not
-apply marked with the reason), and a status line. Preview
-and Run both use the hash-backed conflict check described above, run off the
-UI thread so the window doesn't freeze during a scan.
+apply marked with the reason), and a status line. Preview and Run both use the
+hash-backed conflict check described above, run off the UI thread so the window
+doesn't freeze during a scan.
 
 The GUI labels the two folders **Source Folder** and **Destination Folder**.
 These are the same two sides the CLI calls `--left` and `--right`, and the same
