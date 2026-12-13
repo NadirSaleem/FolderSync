@@ -125,7 +125,7 @@ public sealed class MainViewModel : ObservableObject
 
             // Re-read on every click so runs done from the CLI since startup show up too.
             if (value is not null)
-                value.LastRunUtc = _stateStore.GetLastRunUtc(value.SavedName);
+                RefreshLastRun(value);
 
             RaiseCanExecuteChanged();
         }
@@ -409,7 +409,8 @@ public sealed class MainViewModel : ObservableObject
                     return applyResult;
                 });
 
-                pairVm.LastRunUtc = _stateStore.GetLastRunUtc(stateKey);
+                _stateStore.SaveRunSummary(stateKey, RunSummary.From(result, DateTime.UtcNow));
+                RefreshLastRun(pairVm);
                 totalApplied += result.Applied;
                 totalFailed += result.Failed;
                 totalConflicts += result.Conflicts;
@@ -562,6 +563,24 @@ public sealed class MainViewModel : ObservableObject
                 stranded.Add($"'{vm.Name}'");
         }
         return stranded;
+    }
+
+    /// <summary>
+    /// Fills in when a pair last ran and what that run did.
+    /// </summary>
+    /// <remarks>
+    /// The time comes from the summary when there is one, and only falls back to the
+    /// snapshot's timestamp otherwise. Two reasons for that order: a cancelled run writes no
+    /// snapshot, so the snapshot's time would still be the run before it; and the fallback is
+    /// what keeps the line working for a pair last run before summaries were recorded, which
+    /// is every pair the first time this version starts.
+    /// </remarks>
+    private void RefreshLastRun(FolderPairViewModel pairVm)
+    {
+        var summary = _stateStore.LoadRunSummary(pairVm.SavedName);
+
+        pairVm.LastRun = summary;
+        pairVm.LastRunUtc = summary?.FinishedUtc ?? _stateStore.GetLastRunUtc(pairVm.SavedName);
     }
 
     /// <summary>Sets StatusText safely whether called from the UI thread or a background scan.</summary>

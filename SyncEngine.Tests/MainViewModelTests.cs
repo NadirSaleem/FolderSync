@@ -584,4 +584,95 @@ public class MainViewModelTests : IDisposable
         Assert.Null(row.ReasonTooltip);
     }
 
+
+    [Fact]
+    public async Task LastRun_SurvivesTheWindowBeingClosed()
+    {
+        // The whole point of recording it. The plan list's failure marks are cleared by the
+        // next Preview and lost outright when the window closes, so a second view model
+        // over the same state folder stands in for reopening the app tomorrow.
+        var pair = PairOnDisk("Photos", SyncMode.Echo);
+        File.WriteAllText(Path.Combine(pair.LeftPath, "ok.txt"), "copies");
+        File.WriteAllText(Path.Combine(pair.LeftPath, "locked.txt"), "busy");
+        WritePairs(pair);
+
+        var vm = NewViewModel();
+        vm.Pairs[0].IsSelected = true;
+        await vm.PreviewCommand.ExecuteAsync();
+
+        using (new FileStream(Path.Combine(pair.LeftPath, "locked.txt"),
+                   FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await vm.RunCommand.ExecuteAsync();
+        }
+
+        var reopened = NewViewModel();
+        reopened.SelectedPair = reopened.Pairs[0];
+
+        var run = reopened.SelectedPair!.LastRun;
+        Assert.NotNull(run);
+        Assert.Equal(1, run!.Applied);
+        Assert.Equal(1, run.Failed);
+        Assert.Equal("locked.txt", Assert.Single(run.Failures).RelativePath);
+
+        Assert.True(reopened.SelectedPair.HasLastRunFailures);
+        Assert.Contains("1 applied, 1 failed", reopened.SelectedPair.LastRunText);
+        Assert.Contains("locked.txt", Assert.Single(reopened.SelectedPair.LastRunFailures));
+    }
+
+    [Fact]
+    public async Task LastRun_OfACleanRun_OffersNothingToOpen()
+    {
+        var pair = PairOnDisk("Photos", SyncMode.Echo);
+        File.WriteAllText(Path.Combine(pair.LeftPath, "ok.txt"), "copies");
+        WritePairs(pair);
+
+        var vm = NewViewModel();
+        vm.Pairs[0].IsSelected = true;
+        await vm.PreviewCommand.ExecuteAsync();
+        await vm.RunCommand.ExecuteAsync();
+
+        var reopened = NewViewModel();
+        reopened.SelectedPair = reopened.Pairs[0];
+
+        Assert.False(reopened.SelectedPair!.HasLastRunFailures);
+        Assert.Empty(reopened.SelectedPair.LastRunFailures);
+        Assert.Contains("1 applied", reopened.SelectedPair.LastRunText);
+        Assert.DoesNotContain("failed", reopened.SelectedPair.LastRunText);
+    }
+
+    [Fact]
+    public void NeverRun_StillReadsAsNever()
+    {
+        WritePairs(PairOnDisk("Photos", SyncMode.Echo));
+
+        var vm = NewViewModel();
+        vm.SelectedPair = vm.Pairs[0];
+
+        Assert.Null(vm.SelectedPair!.LastRun);
+        Assert.False(vm.SelectedPair.HasLastRunFailures);
+        Assert.Equal("Last run: never", vm.SelectedPair.LastRunText);
+    }
+
+    [Fact]
+    public async Task RemovePair_DiscardsItsLastRunToo()
+    {
+        // Otherwise the next pair created under that name inherits it and shows a stranger's
+        // run as its own.
+        var pair = PairOnDisk("Temp", SyncMode.Echo);
+        File.WriteAllText(Path.Combine(pair.LeftPath, "ok.txt"), "copies");
+        WritePairs(pair);
+
+        var vm = NewViewModel();
+        vm.Pairs[0].IsSelected = true;
+        await vm.PreviewCommand.ExecuteAsync();
+        await vm.RunCommand.ExecuteAsync();
+        Assert.NotNull(_stateStore.LoadRunSummary("Temp"));
+
+        vm.SelectedPair = vm.Pairs[0];
+        await vm.RemovePairCommand.ExecuteAsync();
+
+        Assert.Null(_stateStore.LoadRunSummary("Temp"));
+    }
+
 }

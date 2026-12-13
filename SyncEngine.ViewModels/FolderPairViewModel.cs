@@ -140,9 +140,83 @@ public sealed class FolderPairViewModel : ObservableObject
         }
     }
 
-    public string LastRunText => _lastRunUtc is { } utc
-        ? $"Last run: {utc.ToLocalTime():ddd d MMM yyyy, HH:mm} ({FormatAgo(DateTime.UtcNow - utc)})"
-        : "Last run: never";
+    private RunSummary? _lastRun;
+
+    /// <summary>
+    /// What this pair's last run did, or null if it has never run — or last ran before the
+    /// app began recording this, in which case <see cref="LastRunUtc"/> still has the time
+    /// and the line simply says when without saying what.
+    /// </summary>
+    public RunSummary? LastRun
+    {
+        get => _lastRun;
+        set
+        {
+            if (!SetField(ref _lastRun, value))
+                return;
+
+            OnPropertyChanged(nameof(LastRunText));
+            OnPropertyChanged(nameof(HasLastRunFailures));
+            OnPropertyChanged(nameof(LastRunFailures));
+        }
+    }
+
+    public string LastRunText
+    {
+        get
+        {
+            if (_lastRunUtc is not { } utc)
+                return "Last run: never";
+
+            var when = $"Last run: {utc.ToLocalTime():ddd d MMM yyyy, HH:mm} ({FormatAgo(DateTime.UtcNow - utc)})";
+            return _lastRun is null ? when : $"{when} — {Describe(_lastRun)}";
+        }
+    }
+
+    /// <summary>
+    /// The counts, in the order that matters when something has gone wrong. Conflicts are
+    /// named only when there are some — they are ordinary in Sync mode, and spelling out
+    /// "0 conflicts" on every line would bury the number that is not zero.
+    /// </summary>
+    private static string Describe(RunSummary run)
+    {
+        var parts = new List<string> { $"{run.Applied:N0} applied" };
+
+        if (run.Failed > 0)
+            parts.Add($"{run.Failed:N0} failed");
+
+        if (run.Conflicts > 0)
+            parts.Add($"{run.Conflicts:N0} conflict{(run.Conflicts == 1 ? "" : "s")}");
+
+        var counts = string.Join(", ", parts);
+        return run.Cancelled ? $"cancelled after {counts}" : counts;
+    }
+
+    /// <summary>Whether there is anything behind the line worth opening.</summary>
+    public bool HasLastRunFailures => _lastRun is { Failed: > 0 };
+
+    /// <summary>
+    /// One line per file the last run could not apply. Ends with a count of any the record
+    /// did not keep, so a run that failed on thousands does not read as having failed on
+    /// the fifty shown.
+    /// </summary>
+    public IReadOnlyList<string> LastRunFailures
+    {
+        get
+        {
+            if (_lastRun is null)
+                return Array.Empty<string>();
+
+            var lines = _lastRun.Failures
+                .Select(failure => $"{failure.RelativePath} — {failure.Message}")
+                .ToList();
+
+            if (_lastRun.FailuresNotKept > 0)
+                lines.Add($"…and {_lastRun.FailuresNotKept:N0} more, not recorded.");
+
+            return lines;
+        }
+    }
 
     private static string FormatAgo(TimeSpan span) => span switch
     {
