@@ -315,7 +315,8 @@ CLI (`SyncEngine.Cli`), so a pair added in one shows up in the other — they're
 two front-ends over the same engine and the same on-disk state, not separate
 tools. The window has a pairs list on the left; selecting a pair shows an
 editable name/paths/mode form, a Preview/Run pair of buttons, a table of
-planned changes (with conflicts visually flagged), and a status line. Preview
+planned changes (with conflicts visually flagged, and any file a run could not
+apply marked with the reason), and a status line. Preview
 and Run both use the hash-backed conflict check described above, run off the
 UI thread so the window doesn't freeze during a scan.
 
@@ -352,9 +353,22 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
   WIM-backed files all carry that attribute without being links, and hiding their
   contents would read as a deletion. Pinned by `ScannerWalkTests`. File symlinks are
   deliberately untouched: they are copied by content, like any other file.
-- **GUI polish** — no run history. `ActionExecutor` collects the *text* of each
-  per-file error and `MainViewModel` then reduces it to a count in the status line,
-  so the reason a file failed is gathered and thrown away.
+- **GUI polish** — still no run history: nothing records what a past run did once
+  the status line has moved on, and nothing survives between sessions.
+
+  The part of this that bit hardest is fixed, though. `ActionExecutor` collects the
+  *text* of each per-file error, and `MainViewModel` used to reduce it to a count, so
+  the reason a file failed — locked, access denied, path too long — was gathered and
+  thrown away, leaving the CLI better informed than the window. No new panel was
+  needed to fix it: a run ends by rescanning, and a file that failed to copy still
+  differs, so it comes straight back into the plan list, where it used to look exactly
+  like a file that was never attempted. Each failure is now carried onto the row for
+  its own file and shown in the Reason column with a warning mark, the whole message
+  on the row's tooltip since the column trims to fit, and it clears on the next
+  Preview. Two faults found alongside it: the run's result was written *before* that
+  closing rescan and overwritten by the summary it wrote, so "Done. Applied 12…" only
+  ever appeared when a run was cancelled; and `Skipped` counted the same files the
+  error list already held, so one sentence reported three failures as six.
 - **Editing pairs from the CLI** — there is no `remove` or `rename`. Exclude patterns
   are the exception: see `sync exclude`.
 - **Real-time mode** — a `FileSystemWatcher`-based mode that debounces changes and
