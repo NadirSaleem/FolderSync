@@ -337,6 +337,38 @@
                     <FontIcon Glyph="&#xE823;" FontSize="14" Opacity="0.75" VerticalAlignment="Center" />
                     <TextBlock Text="{x:Bind ViewModel.SelectedPair.LastRunText, Mode=OneWay}"
                                Opacity="0.75" FontSize="14" VerticalAlignment="Center" />
+
+                    <!-- Appears only when the last run left failures to read. The plan list
+                         marks them too, but the next Preview clears those marks and closing
+                         the window loses them, so this is the copy that is still here
+                         tomorrow. Scrolls, because a destination that has gone offline fails
+                         on every file at once. -->
+                    <!-- A Button rather than a HyperlinkButton, which has no Flyout property;
+                         its chrome is removed so it still reads as part of the line. -->
+                    <Button Content="Details" FontSize="14" Padding="6,2"
+                            Background="Transparent" BorderThickness="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Files the last run could not apply"
+                            Visibility="{x:Bind ViewModel.SelectedPair.HasLastRunFailures, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Button.Flyout>
+                            <Flyout>
+                                <StackPanel MaxWidth="560" Spacing="8">
+                                    <TextBlock Text="Files the last run could not apply"
+                                               FontWeight="SemiBold" />
+                                    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{x:Bind ViewModel.SelectedPair.LastRunFailures, Mode=OneWay}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <TextBlock Text="{x:Bind}" TextWrapping="Wrap"
+                                                               FontSize="13" Margin="0,0,0,6" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
             </Grid>
 

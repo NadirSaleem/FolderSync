@@ -90,7 +90,7 @@ public sealed class StateStore
         var oldPath = SnapshotPath(oldName);
         var newPath = SnapshotPath(newName);
 
-        if (oldPath == newPath || !File.Exists(oldPath))
+        if (oldPath == newPath)
             return true;
 
         // A case-only rename is the same file on Windows, so "exists" doesn't mean a clash.
@@ -98,7 +98,18 @@ public sealed class StateStore
         if (!caseOnly && File.Exists(newPath))
             return false;
 
-        File.Move(oldPath, newPath);
+        if (File.Exists(oldPath))
+            File.Move(oldPath, newPath);
+
+        // The run summary follows the pair it describes, or renaming a pair would silently
+        // lose what its last run did. Checked separately rather than assumed to sit beside
+        // the snapshot: a cancelled run writes the summary and deliberately skips the
+        // snapshot, so a pair can have one without the other. Overwrites, because anything
+        // already under the new name belongs to no pair — this rename is taking that name.
+        var oldSummary = RunSummaryPath(oldName);
+        if (File.Exists(oldSummary))
+            File.Move(oldSummary, RunSummaryPath(newName), overwrite: true);
+
         return true;
     }
 
@@ -120,6 +131,61 @@ public sealed class StateStore
         var path = SnapshotPath(pairName);
         if (File.Exists(path))
             File.Delete(path);
+
+        // Goes with it. Left behind, it would be picked up by the next pair created under
+        // the same name and shown as that pair's own last run.
+        var summary = RunSummaryPath(pairName);
+        if (File.Exists(summary))
+            File.Delete(summary);
+    }
+
+    /// <summary>
+    /// Records what a run did. Its own small file rather than a field on the snapshot: a
+    /// snapshot runs to megabytes — 3.4 MB for a music library here — and appending a few
+    /// counts should not rewrite all of it, nor should reading them back deserialize every
+    /// file entry.
+    /// </summary>
+    /// <remarks>
+    /// Never throws. This is called when a run has already finished and done its work, and
+    /// failing to write a line of history is not a reason to report that run as failed.
+    /// </remarks>
+    public void SaveRunSummary(string pairName, RunSummary summary)
+    {
+        try
+        {
+            File.WriteAllText(
+                RunSummaryPath(pairName),
+                JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// What the pair's last run did, or null if it has never run or the record cannot be
+    /// read.
+    /// </summary>
+    /// <remarks>
+    /// Soft on failure, unlike <see cref="Load"/>, which throws on a corrupt snapshot. The
+    /// asymmetry is deliberate: losing a snapshot leaves the next run unable to tell a
+    /// deletion from a file that was never there, while losing this costs one line of text.
+    /// Throwing here would let an unreadable history file stop a pair syncing at all.
+    /// </remarks>
+    public RunSummary? LoadRunSummary(string pairName)
+    {
+        var path = RunSummaryPath(pairName);
+        if (!File.Exists(path))
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<RunSummary>(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -161,6 +227,9 @@ public sealed class StateStore
 
     private string SnapshotPath(string pairName) =>
         Path.Combine(_stateDirectory, $"{SanitizeFileName(pairName)}.json");
+
+    private string RunSummaryPath(string pairName) =>
+        Path.Combine(_stateDirectory, $"{SanitizeFileName(pairName)}.lastrun.json");
 
     private static string SanitizeFileName(string name)
     {

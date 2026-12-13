@@ -206,6 +206,12 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
     foreach (var error in result.Errors)
         Console.WriteLine($"  ERROR: {error}");
 
+    // Written here as well as in the GUI, and before the rescan below, which can return
+    // early. The two front-ends share one set of pairs and one state folder, so a run
+    // recorded by only one of them would leave the window showing a stale last run with
+    // nothing to say it was stale.
+    stateStore.SaveRunSummary(pair.Name, RunSummary.From(result, DateTime.UtcNow));
+
     // Re-scan after applying so the saved snapshot reflects the post-sync reality.
     try
     {
