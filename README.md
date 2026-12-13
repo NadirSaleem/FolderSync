@@ -67,6 +67,7 @@ SyncEngine/           <- UI-agnostic core library
   FileState.cs           one file's size/timestamp/hash
   Scanner.cs               walks a folder into a FileState map
   StateStore.cs             JSON snapshot of last-known state, per pair
+  RunSummary.cs              what that pair's last run did, kept beside it
   SyncAction.cs               one planned change (copy/delete/conflict)
   DiffEngine.cs                 current state + last snapshot -> plan
   ActionExecutor.cs               applies a plan to disk
@@ -100,9 +101,10 @@ SyncEngine.Tests/      <- xUnit tests for the engine and the view models
   StateStoreLoadTests.cs            a damaged snapshot stops the run rather than lying
   StateStoreRenameTests.cs           a renamed pair keeps its sync history
   StateStoreDeleteTests.cs            a deleted pair takes its history with it
-  MainViewModelTests.cs                what Preview lists, when Run is offered
-  ActionRowTests.cs                     settling a conflict changes what the row reads as
-  FolderPairViewModelTests.cs            editing a pair doesn't silently drop its excludes
+  RunSummaryTests.cs                   what the last run did outlives the window
+  MainViewModelTests.cs                 what Preview lists, when Run is offered
+  ActionRowTests.cs                      settling a conflict changes what the row reads as
+  FolderPairViewModelTests.cs             editing a pair doesn't silently drop its excludes
 SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
   App.xaml(.cs)           application entry point/startup
   MainWindow.xaml(.cs)    bare Window; hosts MainView as its Content in code-behind
@@ -253,7 +255,9 @@ in `SyncEngine`), not next to the executable. Point Windows Task Scheduler at
 SyncToy's own scheduling worked).
 
 A snapshot reaches tens of megabytes on a large pair, so removing a pair in the
-GUI deletes its snapshot too (`StateStore.Delete`). Nothing sweeps for snapshots
+GUI deletes its snapshot too (`StateStore.Delete`), along with the record of its
+last run — left behind, that would be picked up by the next pair created under
+the same name and shown as that pair's own. Nothing sweeps for snapshots
 with no matching pair, deliberately: a pair missing from `pairs.json` is not
 proof it was deleted — a hand-edited or half-written `pairs.json`, or a profile
 restored without it, all look identical to a deletion, and losing a snapshot
@@ -314,9 +318,10 @@ The GUI reads and writes the **same** `pairs.json` and state snapshots as the
 CLI (`SyncEngine.Cli`), so a pair added in one shows up in the other — they're
 two front-ends over the same engine and the same on-disk state, not separate
 tools. The window has a pairs list on the left; selecting a pair shows an
-editable name/paths/mode form, a Preview/Run pair of buttons, a table of
-planned changes (with conflicts visually flagged, and any file a run could not
-apply marked with the reason), and a status line. Preview and Run both use the
+editable name/paths/mode form, a line saying when the pair last ran and what that
+run did, a Preview/Run pair of buttons, a table of planned changes (with conflicts
+visually flagged, and any file a run could not apply marked with the reason), and
+a status line. Preview and Run both use the
 hash-backed conflict check described above, run off the UI thread so the window
 doesn't freeze during a scan.
 
@@ -353,10 +358,25 @@ Green and Grey. The choice takes effect immediately, no restart, and is kept in
   WIM-backed files all carry that attribute without being links, and hiding their
   contents would read as a deletion. Pinned by `ScannerWalkTests`. File symlinks are
   deliberately untouched: they are copied by content, like any other file.
-- **GUI polish** — still no run history: nothing records what a past run did once
-  the status line has moved on, and nothing survives between sessions.
+- ~~**GUI polish**~~ — fixed, in two parts.
 
-  The part of this that bit hardest is fixed, though. `ActionExecutor` collects the
+  Each pair now keeps a record of its most recent run — when it finished, how many
+  files were applied, failed and left in conflict, whether it was cancelled, and
+  which files failed with the reason for each. The last-run line reads
+  "Last run: Sun 13 Dec 2026, 12:55 (2 hr ago) — 12 applied, 3 failed", with a
+  Details button beside it, shown only when there are failures, listing them. It
+  lives in its own small `<pair>.lastrun.json` rather than in the snapshot, which
+  runs to megabytes; it records failures only, capped, since a run copying a hundred
+  thousand files should not write a hundred thousand lines; `StateStore.Rename` moves
+  it and `Delete` removes it, or a pair made under a name used before would show a
+  stranger's run as its own; and it fails soft where a corrupt snapshot throws, so an
+  unreadable history file can never stop a pair syncing.
+
+  Only the **last** run is kept, by choice rather than as a gap. A list of past runs
+  is a larger feature and buys little while runs are started by hand with someone
+  watching; if scheduled runs ever land, that is when it earns its keep.
+
+  The part that bit hardest came first. `ActionExecutor` collects the
   *text* of each per-file error, and `MainViewModel` used to reduce it to a count, so
   the reason a file failed — locked, access denied, path too long — was gathered and
   thrown away, leaving the CLI better informed than the window. No new panel was
