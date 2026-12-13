@@ -535,6 +535,14 @@ public class MainViewModelTests : IDisposable
         Assert.True(row.Failed);
         Assert.StartsWith("Last run failed — ", row.Reason);
         Assert.Contains("failed 1", vm.StatusText);
+
+        // The column trims, and the end of a disk error is the half that names what went
+        // wrong, so the whole message has to stay reachable somewhere.
+        Assert.Equal(row.Reason, row.ReasonTooltip);
+
+        // The column trims, and the end of a disk error is the half that names what went
+        // wrong, so the whole message has to stay reachable somewhere.
+        Assert.Equal(row.Reason, row.ReasonTooltip);
     }
 
     [Fact]
@@ -570,6 +578,10 @@ public class MainViewModelTests : IDisposable
         Assert.False(row.Failed);
         Assert.Null(row.LastError);
         Assert.DoesNotContain("Last run failed", row.Reason);
+
+        // Null is how the row asks for no tooltip at all: one repeating text that is already
+        // fully visible would fire on every row in the list.
+        Assert.Null(row.ReasonTooltip);
     }
 
 }

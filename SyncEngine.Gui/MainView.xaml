@@ -427,7 +427,8 @@
                                            Visibility="{x:Bind Failed, Converter={StaticResource BoolToVisibilityConverter}}"
                                            AutomationProperties.AccessibilityView="Raw" />
                                 <TextBlock Text="{x:Bind Reason, Mode=OneWay}" Opacity="0.7" FontSize="12"
-                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind ReasonTooltip}" />
                             </StackPanel>
                             <!-- Only conflict rows have anything to choose. Order matches
                                  ConflictResolution: Ask, KeepLeft, KeepRight, KeepNewer. -->

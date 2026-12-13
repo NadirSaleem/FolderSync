@@ -49,6 +49,20 @@ public sealed class ActionRow : INotifyPropertyChanged
     /// <summary>Drives the row's warning treatment. See <see cref="LastError"/>.</summary>
     public bool Failed => LastError is not null;
 
+    /// <summary>
+    /// The row's tooltip, or null on a row that did not fail — a null tooltip is no tooltip,
+    /// so ordinary rows get none rather than one repeating text already fully visible.
+    ///
+    /// The Reason column trims to fit, and a disk error runs long: "The process cannot access
+    /// the file '…' because it is being used by another process" is cut well before its end,
+    /// which is the half naming what actually went wrong. Nothing else in the window shows it.
+    ///
+    /// Safe to bind OneTime: this changes only with <see cref="LastError"/>, which is set once
+    /// when the row is built. Settling a conflict cannot alter it — a conflict is never
+    /// applied, so a conflict row has no failure to report.
+    /// </summary>
+    public string? ReasonTooltip => LastError is null ? null : Reason;
+
     /// <summary>What the diff engine produced, regardless of how it has since been settled.</summary>
     public bool IsConflict => _planned.Type == ActionType.Conflict;
 
