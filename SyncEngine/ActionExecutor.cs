@@ -1,14 +1,36 @@
 namespace FolderSync.Engine;
 
+/// <summary>
+/// One file that could not be applied, and why. The path is kept separate from the message
+/// rather than formatted into it, so a caller can match a failure back to the row it came
+/// from without parsing a sentence apart. <see cref="ToString"/> is the one-line form.
+/// </summary>
+public sealed record FileError(string RelativePath, string Message)
+{
+    public override string ToString() => $"{RelativePath}: {Message}";
+}
+
 public sealed class ExecutionResult
 {
     public int Applied { get; set; }
-    public int Skipped { get; set; }
     public int Conflicts { get; set; }
+
+    /// <summary>
+    /// How many files threw and were left as they were. Derived from <see cref="Errors"/>
+    /// rather than counted alongside it, because the two were only ever incremented
+    /// together, on the same failure, and so could not disagree without a bug.
+    ///
+    /// It was called Skipped, which read as a category of its own beside applied and
+    /// errored, and had the GUI reporting the same files twice under two names — "skipped 3"
+    /// and "3 error(s)" in one sentence, which looks like six problems.
+    /// </summary>
+    public int Failed => Errors.Count;
 
     /// <summary>True if the run was stopped via its cancellation token before every action ran.</summary>
     public bool Cancelled { get; set; }
-    public List<string> Errors { get; } = new();
+
+    /// <summary>Every file that failed, in the order it was attempted.</summary>
+    public List<FileError> Errors { get; } = new();
 }
 
 public static class ActionExecutor
@@ -73,8 +95,7 @@ public static class ActionExecutor
             }
             catch (Exception ex)
             {
-                result.Errors.Add($"{action.RelativePath}: {ex.Message}");
-                result.Skipped++;
+                result.Errors.Add(new FileError(action.RelativePath, ex.Message));
             }
         }
 

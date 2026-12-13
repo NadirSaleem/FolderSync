@@ -202,7 +202,7 @@ int RunPair(List<FolderPair> pairList, StateStore stateStore, string name, bool 
 
     var result = ActionExecutor.Apply(pair, plan, a => Console.WriteLine($"Applying: {a.RelativePath}"));
 
-    Console.WriteLine($"\nDone. Applied {result.Applied}, skipped {result.Skipped}, conflicts {result.Conflicts}.");
+    Console.WriteLine($"\nDone. Applied {result.Applied}, failed {result.Failed}, conflicts {result.Conflicts}.");
     foreach (var error in result.Errors)
         Console.WriteLine($"  ERROR: {error}");
 

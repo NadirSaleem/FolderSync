@@ -28,7 +28,26 @@ public sealed class ActionRow : INotifyPropertyChanged
     public string PairName { get; }
     public string Path => _planned.RelativePath;
     public ActionType Type => _effective.Type;
-    public string Reason => _effective.Reason;
+
+    /// <summary>
+    /// Why the last run could not apply this file, or null if it was not tried or did not
+    /// fail. A run is followed by a rescan, and a file that failed to copy still differs, so
+    /// it comes straight back into the list as an ordinary pending row — identical to one
+    /// never attempted. This is what tells the two apart.
+    /// </summary>
+    public string? LastError { get; init; }
+
+    /// <summary>
+    /// The scan's reason this file is listed, or last run's failure where there was one.
+    /// The failure wins: the scan reason is still true, but "new on left" is not the thing
+    /// worth reading on a row that was just refused by the disk.
+    /// </summary>
+    public string Reason => LastError is null
+        ? _effective.Reason
+        : $"Last run failed — {LastError}";
+
+    /// <summary>Drives the row's warning treatment. See <see cref="LastError"/>.</summary>
+    public bool Failed => LastError is not null;
 
     /// <summary>What the diff engine produced, regardless of how it has since been settled.</summary>
     public bool IsConflict => _planned.Type == ActionType.Conflict;
