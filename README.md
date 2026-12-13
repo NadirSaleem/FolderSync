@@ -102,9 +102,10 @@ SyncEngine.Tests/      <- xUnit tests for the engine and the view models
   StateStoreRenameTests.cs           a renamed pair keeps its sync history
   StateStoreDeleteTests.cs            a deleted pair takes its history with it
   RunSummaryTests.cs                   what the last run did outlives the window
-  MainViewModelTests.cs                 what Preview lists, when Run is offered
-  ActionRowTests.cs                      settling a conflict changes what the row reads as
-  FolderPairViewModelTests.cs             editing a pair doesn't silently drop its excludes
+  AppPathsTests.cs                      only one place decides where the config folder is
+  MainViewModelTests.cs                  what Preview lists, when Run is offered
+  ActionRowTests.cs                       settling a conflict changes what the row reads as
+  FolderPairViewModelTests.cs              editing a pair doesn't silently drop its excludes
 SyncEngine.Gui/        <- WinUI 3 desktop app (builds as FolderSync.exe)
   App.xaml(.cs)           application entry point/startup
   MainWindow.xaml(.cs)    bare Window; hosts MainView as its Content in code-behind
@@ -249,10 +250,10 @@ indistinguishable from a deleted one, and in Echo mode a delete on the left is
 replayed as a delete on the right.
 
 `pairs.json` and the state snapshots are created automatically under
-`%LocalAppData%\FolderSync\` (shared with the GUI — see `AppPaths`/`StateStore`
-in `SyncEngine`), not next to the executable. Point Windows Task Scheduler at
-`sync.exe run <pairName>` for scheduled syncing (this is essentially how
-SyncToy's own scheduling worked).
+`%LocalAppData%\FolderSync\` (shared with the GUI; every one of those paths is
+derived in `AppPaths` and nowhere else, `StateStore` included), not next to the
+executable. Point Windows Task Scheduler at `sync.exe run <pairName>` for
+scheduled syncing (this is essentially how SyncToy's own scheduling worked).
 
 A snapshot reaches tens of megabytes on a large pair, so removing a pair in the
 GUI deletes its snapshot too (`StateStore.Delete`), along with the record of its
