@@ -11,14 +11,24 @@ public sealed class StateStore
 {
     private readonly string _stateDirectory;
 
+    /// <param name="stateDirectory">
+    /// Where to keep the snapshots. Defaults to <see cref="AppPaths.StateDirectoryPath"/> —
+    /// taken from there rather than worked out again from the user's profile, so the app's
+    /// data can't end up split between two locations. Tests pass a temporary directory.
+    /// </param>
     public StateStore(string? stateDirectory = null)
     {
-        _stateDirectory = stateDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FolderSync", "State");
+        _stateDirectory = stateDirectory ?? AppPaths.StateDirectoryPath;
 
         Directory.CreateDirectory(_stateDirectory);
     }
+
+    /// <summary>
+    /// The folder the snapshots are kept in. Exposed so the choice of folder can be checked
+    /// rather than taken on trust — this used to be derived here as well as in
+    /// <see cref="AppPaths"/>, and the two drifting apart is the exact failure this guards.
+    /// </summary>
+    public string StateDirectory => _stateDirectory;
 
     public PairSnapshot Load(string pairName)
     {
