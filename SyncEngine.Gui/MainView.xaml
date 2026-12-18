@@ -82,6 +82,34 @@
                 <GradientStop Offset="1.0" Color="{ThemeResource ControlStrokeColorDefault}" />
             </LinearGradientBrush.GradientStops>
         </LinearGradientBrush>
+        <!-- The push buttons stand slightly off the pane, the same idea as the sidebar but at a
+             fraction of the depth: a button is ~32px tall, so the sidebar's Z of 96 would smear
+             a shadow wider than the control casting it.
+
+             Applied by key rather than as an implicit Button style on purpose. Two buttons in
+             this window — the settings gear and the last-run Details button — are deliberately
+             borderless and transparent, and a shadow under an invisible button is a shadow
+             round nothing. Opting in names the buttons that are actually surfaces. -->
+        <Style x:Key="RaisedButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="local:Elevation.Z" Value="28" />
+            <Setter Property="Shadow">
+                <Setter.Value>
+                    <ThemeShadow />
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Run is the accent button, so it cannot take the style above — that would replace
+             AccentButtonStyle rather than add to it. -->
+        <Style x:Key="RaisedAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="local:Elevation.Z" Value="28" />
+            <Setter Property="Shadow">
+                <Setter.Value>
+                    <ThemeShadow />
+                </Setter.Value>
+            </Setter>
+        </Style>
+
     </UserControl.Resources>
 
     <Grid Padding="0" ColumnSpacing="16" Background="{StaticResource DetailPaneBrush}">
@@ -185,8 +213,8 @@
                 </ListView>
 
                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Add pair" Command="{x:Bind ViewModel.AddPairCommand}" />
-                    <Button Content="Remove" Command="{x:Bind ViewModel.RemovePairCommand}" />
+                    <Button Content="Add pair" Command="{x:Bind ViewModel.AddPairCommand}" Style="{StaticResource RaisedButtonStyle}" />
+                    <Button Content="Remove" Command="{x:Bind ViewModel.RemovePairCommand}" Style="{StaticResource RaisedButtonStyle}" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -262,7 +290,7 @@
                         </StackPanel>
                         <TextBox Text="{x:Bind ViewModel.SelectedPair.LeftPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  AutomationProperties.Name="Source folder" />
-                        <Button Content="Browse…" Click="BrowseLeft_Click" />
+                        <Button Content="Browse…" Click="BrowseLeft_Click" Style="{StaticResource RaisedButtonStyle}" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Spacing="6">
@@ -272,7 +300,7 @@
                         </StackPanel>
                         <TextBox Text="{x:Bind ViewModel.SelectedPair.RightPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  AutomationProperties.Name="Destination folder" />
-                        <Button Content="Browse…" Click="BrowseRight_Click" />
+                        <Button Content="Browse…" Click="BrowseRight_Click" Style="{StaticResource RaisedButtonStyle}" />
                     </StackPanel>
                 </Grid>
 
@@ -348,7 +376,7 @@
                     <Button Grid.Column="1" Content="Save"
                             HorizontalAlignment="Left" VerticalAlignment="Top"
                             Height="72" MinWidth="120" FontSize="16"
-                            Style="{StaticResource AccentButtonStyle}"
+                            Style="{StaticResource RaisedAccentButtonStyle}"
                             Command="{x:Bind ViewModel.SaveEditsCommand}"
                             ToolTipService.ToolTip="Write this pair's name, folders, mode and excludes to pairs.json. Greyed out when nothing has changed." />
                 </Grid>
@@ -429,9 +457,10 @@
                            AutomationProperties.AccessibilityView="Raw" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Preview" Command="{x:Bind ViewModel.PreviewCommand}" />
-                    <Button Content="Run" Command="{x:Bind ViewModel.RunCommand}" Style="{StaticResource AccentButtonStyle}" />
+                    <Button Content="Preview" Command="{x:Bind ViewModel.PreviewCommand}" Style="{StaticResource RaisedButtonStyle}" />
+                    <Button Content="Run" Command="{x:Bind ViewModel.RunCommand}" Style="{StaticResource RaisedAccentButtonStyle}" />
                     <Button Content="Cancel" Command="{x:Bind ViewModel.CancelCommand}"
+                            Style="{StaticResource RaisedButtonStyle}"
                             ToolTipService.ToolTip="Stop the Preview or Run in progress. Files already copied stay copied; a file mid-copy is left as it was." />
                     <TextBlock Text="Preview/Run act on every checked pair in the list on the left."
                                Opacity="0.6" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" />
