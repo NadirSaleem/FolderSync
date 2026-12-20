@@ -126,8 +126,15 @@ public class StateStoreSaveTests : IDisposable
     private static extern bool GetFileInformationByHandle(
         SafeFileHandle handle, out ByHandleFileInformation info);
 
+    /// <summary>
+    /// Long enough that the first swap attempt is certain to find the file still held, and
+    /// far short of the roughly 700ms StateStore spends retrying, so the save still has
+    /// attempts in hand once the holder lets go.
+    /// </summary>
+    private const int HeldForMs = 75;
+
     [Fact]
-    public async Task Save_WaitsOutAHolderThatReleasesTheSnapshot()
+    public void Save_WaitsOutAHolderThatReleasesTheSnapshot()
     {
         _store.Save("Pair", Snapshot("original.txt"));
         var path = Path.Combine(_stateDir, "Pair.json");
@@ -136,10 +143,27 @@ public class StateStoreSaveTests : IDisposable
         // replace a file while it is held, so the save has to wait rather than give up —
         // writing in place used to survive this, and the fix must not lose that.
         var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var released = Task.Run(async () => { await Task.Delay(75); holder.Dispose(); });
+
+        // A thread of its own, deliberately, and not Task.Run. Save blocks whoever called it
+        // in Thread.Sleep between retries, so this is the only thing that can let the file go
+        // while it waits — and on a busy machine the thread pool can be starved for longer
+        // than the entire retry budget. That is not hypothetical: it failed CI on a commit
+        // that changed one line of a .csproj, passed on a re-run of the same code, and the
+        // 924ms it took matches the full schedule running out with the holder still holding.
+        // A dedicated thread is scheduled by the OS and cannot be queued behind other tests.
+        var releaser = new Thread(() =>
+        {
+            Thread.Sleep(HeldForMs);
+            holder.Dispose();
+        })
+        {
+            IsBackground = true,
+            Name = "snapshot holder"
+        };
+        releaser.Start();
 
         _store.Save("Pair", Snapshot("replacement.txt"));
-        await released;
+        releaser.Join();
 
         Assert.Equal(["replacement.txt"], _store.Load("Pair").Left.Keys.ToArray());
     }
