@@ -89,9 +89,17 @@
              Applied by key rather than as an implicit Button style on purpose. Two buttons in
              this window — the settings gear and the last-run Details button — are deliberately
              borderless and transparent, and a shadow under an invisible button is a shadow
-             round nothing. Opting in names the buttons that are actually surfaces. -->
+             round nothing. Opting in names the buttons that are actually surfaces.
+
+             28 is not a tuned number, because at this size there is nothing to tune.
+             ThemeShadow quantises a button's depth into two tiers and skips everything
+             between: Z=28 and Z=31 render identically, darkening the surface below by about
+             22%, while Z=33, 35 and 42 also render identically to each other, at about 46%.
+             The step sits between 31 and 32, and no value lands in the middle. 1.2.13.0
+             shipped the upper tier and it read as too heavy, so this is the lower one.
+             Changing this number has no effect at all unless it crosses 32. -->
         <Style x:Key="RaisedButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="local:Elevation.Z" Value="42" />
+            <Setter Property="local:Elevation.Z" Value="28" />
             <Setter Property="Shadow">
                 <Setter.Value>
                     <ThemeShadow />
@@ -102,7 +110,7 @@
         <!-- Run is the accent button, so it cannot take the style above — that would replace
              AccentButtonStyle rather than add to it. -->
         <Style x:Key="RaisedAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-            <Setter Property="local:Elevation.Z" Value="42" />
+            <Setter Property="local:Elevation.Z" Value="28" />
             <Setter Property="Shadow">
                 <Setter.Value>
                     <ThemeShadow />
@@ -229,7 +237,13 @@
         <!-- Right: detail + preview/run -->
         <!-- The rest of the sidebar's depth, painted because ThemeShadow has nothing left
              to give (see above). A plain dark gradient over the pane, flush with the sidebar
-             edge and faded out 64px later.
+             edge and faded out 48px later.
+
+             This is also the only part of the window's depth that can be tuned by degree.
+             Both ThemeShadows are at a ceiling or a tier boundary, so when 1.2.13.0 came out
+             too heavy, this gradient is what came back down: it went from 25% over 64px to
+             12.5% over 48px, which lands the sidebar edge between the two releases at about
+             33% darkening over 48px, against 28%/32px before and 42%/62px after.
 
              The negative margin pulls it back across the Grid's 16px ColumnSpacing so it
              starts at the sidebar rather than 16px clear of it, leaving no lit gap between
@@ -244,13 +258,13 @@
              four themes are dark, so one shade sits correctly against every one of them. -->
         <Rectangle Grid.Column="1"
                    HorizontalAlignment="Left"
-                   Width="64"
+                   Width="48"
                    Margin="-16,0,0,0"
                    IsHitTestVisible="False">
             <Rectangle.Fill>
                 <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                    <GradientStop Offset="0" Color="#40000000" />
-                    <GradientStop Offset="0.45" Color="#18000000" />
+                    <GradientStop Offset="0" Color="#20000000" />
+                    <GradientStop Offset="0.45" Color="#0C000000" />
                     <GradientStop Offset="1" Color="#00000000" />
                 </LinearGradientBrush>
             </Rectangle.Fill>
