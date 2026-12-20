@@ -91,7 +91,7 @@
              borderless and transparent, and a shadow under an invisible button is a shadow
              round nothing. Opting in names the buttons that are actually surfaces. -->
         <Style x:Key="RaisedButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="local:Elevation.Z" Value="28" />
+            <Setter Property="local:Elevation.Z" Value="42" />
             <Setter Property="Shadow">
                 <Setter.Value>
                     <ThemeShadow />
@@ -102,7 +102,7 @@
         <!-- Run is the accent button, so it cannot take the style above — that would replace
              AccentButtonStyle rather than add to it. -->
         <Style x:Key="RaisedAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-            <Setter Property="local:Elevation.Z" Value="28" />
+            <Setter Property="local:Elevation.Z" Value="42" />
             <Setter Property="Shadow">
                 <Setter.Value>
                     <ThemeShadow />
@@ -146,10 +146,17 @@
              from the look you want. It was measured rather than guessed. At Z=24 — a plausible
              first choice — the shadow is real but spans 7px at its widest and darkens the pane
              by about 9% at the edge, which is invisible at a normal viewing distance. At 96 it
-             falls off over roughly 32px and reaches about 28%, which reads. If this ever needs
-             changing, sample the pixels either side of the sidebar edge rather than judging it
-             by eye in a screenshot: at the subtle end the difference is a few values per
-             channel, which eye and JPEG alike will lie to you about. -->
+             falls off over roughly 32px and reaches about 28%, which reads.
+
+             96 is also where it stops. ThemeShadow saturates: 144 and even 400 render
+             pixel-for-pixel identically to 96, measured rather than assumed, so raising this
+             number to deepen the shadow does nothing at all. Depth past this point has to be
+             painted, which is what the gradient below the sidebar does. Leave this at 96 — it
+             is the smallest value that reaches the ceiling.
+
+             If this ever needs changing, sample the pixels either side of the sidebar edge
+             rather than judging it by eye in a screenshot: at the subtle end the difference is
+             a few values per channel, which eye and JPEG alike will lie to you about. -->
         <Border Grid.Column="0"
                 Background="{StaticResource SidebarBrush}"
                 BorderBrush="{StaticResource SidebarEdgeBrush}"
@@ -220,6 +227,35 @@
         </Border>
 
         <!-- Right: detail + preview/run -->
+        <!-- The rest of the sidebar's depth, painted because ThemeShadow has nothing left
+             to give (see above). A plain dark gradient over the pane, flush with the sidebar
+             edge and faded out 64px later.
+
+             The negative margin pulls it back across the Grid's 16px ColumnSpacing so it
+             starts at the sidebar rather than 16px clear of it, leaving no lit gap between
+             the panel and its own shadow.
+
+             Order matters twice over. It sits after the sidebar so it lies on top of the
+             ThemeShadow and the two compose into one falloff, and before the pane content so
+             it darkens the background rather than the text standing on it. It takes no hit
+             tests, so everything underneath still behaves normally.
+
+             Black rather than a themed brush, for the same reason the lit edge is white: all
+             four themes are dark, so one shade sits correctly against every one of them. -->
+        <Rectangle Grid.Column="1"
+                   HorizontalAlignment="Left"
+                   Width="64"
+                   Margin="-16,0,0,0"
+                   IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                    <GradientStop Offset="0" Color="#40000000" />
+                    <GradientStop Offset="0.45" Color="#18000000" />
+                    <GradientStop Offset="1" Color="#00000000" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
         <Grid Grid.Column="1" RowSpacing="12" Padding="0,16,16,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
