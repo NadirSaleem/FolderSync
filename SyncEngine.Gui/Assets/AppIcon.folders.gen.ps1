@@ -1,4 +1,4 @@
-# Generates the folder-pair AppIcon.ico: one folder in front of another, each filled with a
+﻿# Generates the folder-pair AppIcon.ico: one folder in front of another, each filled with a
 # four-stop gradient ramp running deep at its lower left to bright at its upper right, and
 # each folder's front flap a step further along its own ramp so the fold reads without an
 # outline. The technique is Visual Studio's: hue and lightness climb together along one
@@ -16,15 +16,24 @@ param(
     [int[]]$Sizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256),
     [int]$MasterSize = 1024,
 
-    # how much of the canvas the artwork spans, across its widest axis. A folder pair is
-    # wider than it is tall, so width is always the limiting axis and anything left over
-    # is wasted height: hence the offset below leans vertical rather than horizontal.
+    # how much of the canvas the artwork spans horizontally. Height is governed separately,
+    # by $TopRoom and $ShadowRoom below, because the shadow falls outside the shape this
+    # measures. A folder pair is wider than it is tall, so width led the fit until
+    # $FolderAspect was raised to 1.28; the two axes now land within 0.1% of each other.
     [double]$Fill = 0.97,
 
     # a folder drawn to Windows' own proportions is 1.33 times wider than tall, which on a
     # square canvas leaves the icon looking small beside app icons that fill their canvas.
     # This stretches each folder vertically about its own centre to buy that height back.
-    [double]$FolderAspect = 1.12,
+    #
+    # Was 1.12, which left the pair spanning 96% of the canvas across but only 88% down --
+    # 85% of it by area, so the mark read small in the Start menu, where Windows gives it a
+    # fixed 32px box (24px in the All apps list) and the only lever is how much of that box
+    # the artwork uses. 1.28 claims the wasted height: 98% down, 95% by area, about 12% more
+    # mark in the same box. Width is untouched, being already at the $Fill ceiling, so height
+    # was the only axis with anything left in it. The cost is that each folder is now very
+    # nearly square (1.04:1 against Windows' 1.33:1) -- visible at 256px, not at 32.
+    [double]$FolderAspect = 1.28,
 
     # the two folders, in the 48-unit grid the design was drawn on: each is the same
     # folder scaled by $FolderScale and moved to its own spot. The gap between them is
@@ -34,17 +43,36 @@ param(
     [double[]]$FrontAt = @(0.36, 3.39),
     [double[]]$BackAt = @(4.96, -2.61),
 
-    # four-stop ramps. Front: FolderSync's own blue to green. Back: Visual Studio's violet,
-    # sampled from devenv.exe's own icon at 256px.
+    # four-stop ramps. Front: FolderSync's own blue to green. Back: orange, built on the same
+    # diagonal so hue and lightness still climb together, with the flap ramp sitting about half
+    # a stop brighter than the panel's so the fold reads as a step along one ramp.
+    #
+    # The back folder was Visual Studio's violet (#4B20A0 #8945E1 #C164F2 #FAA9CF panel,
+    # #7E3FDA #B35BF0 #DC8CF5 #FFD6EC flap), sampled from devenv.exe's own icon at 256px.
+    # Orange keeps the separation that made the violet work — the front folder's palest green
+    # lands on the back folder's deepest stop either way, 7.9:1 here against 8.1:1 there — and
+    # widens the hue gap, orange being opposite blue rather than beside it. It also stops the
+    # icon borrowing a Microsoft product's colour. The trade is that blue against orange is
+    # near-complementary and so reads louder than the violet did.
     [string[]]$FrontDeep = @('#0E3C6B', '#1C7FB8', '#35B86B', '#B7F0C0'),
     [string[]]$FrontLight = @('#1E6DA8', '#35A8D6', '#6FD98F', '#DCFBE2'),
-    [string[]]$BackDeep = @('#4B20A0', '#8945E1', '#C164F2', '#FAA9CF'),
-    [string[]]$BackLight = @('#7E3FDA', '#B35BF0', '#DC8CF5', '#FFD6EC'),
+    [string[]]$BackDeep = @('#7A2409', '#C2520E', '#F2902E', '#FFD7A3'),
+    [string[]]$BackLight = @('#A33A10', '#E2701F', '#FAB05C', '#FFE8C9'),
     [double[]]$Stops = @(0.0, 0.42, 0.72, 1.0),
 
     # contact shadow under the front folder only, in 1024-space units
     [double]$ShadowDx = 7, [double]$ShadowDy = 11,
     [double]$ShadowSpread = 30, [int]$ShadowAlpha = 38,
+
+    # room the fit leaves above and below the shape, in 48-grid units. The shadow is drawn
+    # outside the shape -- $ShadowDy down plus half of $ShadowSpread, so 26 units in 1024
+    # space, 1.22 in this grid -- and $Fill knows nothing about it, because it measures the
+    # shape alone. While the pair was short that did not matter: the leftover height was
+    # margin enough. At $FolderAspect 1.28 it is not, and the shadow gets cut flat by the
+    # bottom edge. So the fit now scales to a band inset by these two instead, and centres
+    # the shape in that band rather than in the canvas, which lifts it by the difference.
+    [double]$ShadowRoom = 1.30,
+    [double]$TopRoom = 0.30,
 
     [double]$CornerRadius = 3.1   # in 48-grid units
 )
@@ -96,9 +124,12 @@ $minX = ($allX | Measure-Object -Minimum).Minimum
 $maxX = ($allX | Measure-Object -Maximum).Maximum
 $minY = ($allY | Measure-Object -Minimum).Minimum
 $maxY = ($allY | Measure-Object -Maximum).Maximum
-$fit = (48.0 * $Fill) / [Math]::Max(($maxX - $minX), ($maxY - $minY))
+$fitX = (48.0 * $Fill) / ($maxX - $minX)
+$fitY = (48.0 - $TopRoom - $ShadowRoom) / ($maxY - $minY)
+$fit = [Math]::Min($fitX, $fitY)
+$bandCy = ($TopRoom + (48.0 - $ShadowRoom)) / 2.0
 $offX = 24.0 - (($minX + $maxX) / 2.0) * $fit
-$offY = 24.0 - (($minY + $maxY) / 2.0) * $fit
+$offY = $bandCy - (($minY + $maxY) / 2.0) * $fit
 
 function Place([double[]]$p, [double[]]$at) {
     $x = ($p[0] * $fs + $at[0]) * $fit + $offX
