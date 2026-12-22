@@ -167,9 +167,10 @@ keeps the neutral vocabulary because in **Sync** mode neither side is the source
 
 The **Exclude** box takes one pattern per line, using the same syntax as the CLI's
 `--exclude`, and is saved with the rest of the pair. The gear button beside the pairs
-list opens **Settings → Appearance**, which switches between four colour themes —
-Blue (the default), Purple, Green and Grey — taking effect immediately and
-remembered in `settings.json`.
+list opens **Settings → Appearance**, which switches between six colour themes —
+Blue (the default), Purple, Green, Grey, Aqua and Orange — taking effect immediately
+and remembered in `settings.json`. Aqua and Orange are matched to the two folders in
+the app icon and are noticeably lighter than the other four.
 
 ## Shared configuration
 
